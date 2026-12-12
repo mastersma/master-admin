@@ -51,7 +51,9 @@ Leave a highlight empty if you cannot tell it from the photo or facts.`;
         body: JSON.stringify({
           model,
           temperature: 0.4,
-          max_tokens: 2048,
+          max_tokens: 2500,
+          // Nemotron pehle lambi "soch" likhta hai jisme jawab adhoora reh jata hai, use band karo
+          ...(model.includes("nemotron") && { chat_template_kwargs: { enable_thinking: false } }),
           messages: [
             {
               role: "user",
@@ -75,6 +77,7 @@ Leave a highlight empty if you cannot tell it from the photo or facts.`;
       }
 
       const json = await res.json();
+      const finish: string = json.choices?.[0]?.finish_reason ?? "?";
       const text: string = (json.choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "");
       const match = text.match(/\{[\s\S]*\}/);
       if (match) {
@@ -83,7 +86,8 @@ Leave a highlight empty if you cannot tell it from the photo or facts.`;
           if (listing.title && listing.description) return Response.json(listing);
         } catch {}
       }
-      tried.push(`${model}: jawab samajh nahi aaya`);
+      // Agli baar wajah pata chale
+      tried.push(`${model}: jawab samajh nahi aaya [${finish}] "${text.trim().slice(0, 150)}"`);
     } catch (e) {
       tried.push(`${model}: ${(e as Error).name === "TimeoutError" ? "time out" : "connection error"}`);
     }
