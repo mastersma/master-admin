@@ -1,0 +1,163 @@
+"use server";
+
+import { randomUUID } from "crypto";
+import { requireAdmin } from "@/lib/auth";
+import { uploadUrl, viewUrl } from "@/lib/r2";
+import { slugify, type ProductData } from "@/lib/product-types";
+
+export async function createUpload(contentType: string) {
+  await requireAdmin();
+  if (contentType !== "image/webp" && contentType !== "image/jpeg") {
+    return { error: "Sirf photo upload ho sakti hai." };
+  }
+  const key = `products/${randomUUID()}.${contentType === "image/webp" ? "webp" : "jpg"}`;
+  try {
+    return { key, url: await uploadUrl(key, contentType), preview: await viewUrl(key) };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+
+export async function saveProduct(data: ProductData): Promise<{ error?: string }> {
+  const supabase = await requireAdmin();
+
+  const name = data.name.trim();
+  const price = Number(data.price);
+  const mrp = data.mrp.trim() ? Number(data.mrp) : price;
+  const stock = Number(data.stock_quantity || 0);
+  const weight = data.weight_grams.trim() ? Number(data.weight_grams) : null;
+  const list = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
+
+  if (!name) return { error: "Product ka naam likhiye." };
+  if (!(price > 0)) return { error: "Price sahi likhiye." };
+  if (!(mrp >= price)) return { error: "MRP price se kam nahi ho sakta." };
+  if (!Number.isInteger(stock) || stock < 0) return { error: "Stock sahi likhiye." };
+  if (weight !== null && !(Number.isInteger(weight) && weight > 0)) return { error: "Weight gram me likhiye." };
+
+  const enabled = Object.entries(data.sites)
+    .filter(([, c]) => c.enabled)
+    .map(([siteId, c]) => ({
+      site_id: siteId,
+      title: c.title.trim(),
+      slug: slugify(c.slug || c.title),
+      description: c.description.trim(),
+      meta_title: c.meta_title.trim() || c.title.trim(),
+      meta_description: c.meta_description.trim() || c.description.trim().slice(0, 155),
+      canonical: c.canonical.trim() || null,
+    }));
+
+  if (!enabled.length) return { error: "Kam se kam ek store tick kijiye." };
+  for (const c of enabled) {
+    if (!c.title || !c.slug || !c.description) {
+      return { error: `${c.site_id}: title, slug aur description teeno bhariye.` };
+    }
+  }
+  for (const field of ["title", "description", "meta_description"] as const) {
+    const values = enabled.map((c) => c[field].toLowerCase());
+    if (new Set(values).size !== values.length) {
+      return { error: `Har store ka ${field} alag hona chahiye.` };
+    }
+  }
+
+  // Koi slug dusre product me to nahi
+  for (const c of enabled) {
+    let query = supabase
+      .from("product_site_content")
+      .select("product_id")
+      .eq("site_id", c.site_id)
+      .eq("slug", c.slug);
+    if (data.id) query = query.neq("product_id", data.id);
+    const { data: clash, error } = await query.limit(1);
+    if (error) return { error: error.message };
+    if (clash.length) return { error: `${c.site_id}: slug "${c.slug}" pehle se use me hai.` };
+  }
+
+  const row = {
+    name,
+    description: data.description.trim() || enabled[0].description,
+    price,
+    mrp,
+    category_id: data.category_id || null,
+    fabric: data.fabric.trim(),
+    origin: data.origin.trim(),
+    colors: list(data.colors),
+    sizes: list(data.sizes),
+    highlights: Object.fromEntries(Object.entries(data.highlights).filter(([, v]) => v.trim())),
+    images: data.images,
+    stock_quantity: stock,
+    in_stock: stock > 0,
+    featured: data.featured,
+    sku: data.sku.trim() || null,
+    weight_grams: weight,
+    updated_at: new Date().toISOString(),
+  };
+
+  let id = data.id;
+  if (id) {
+    const { error } = await supabase.from("products").update(row).eq("id", id);
+    if (error) return { error: `Save nahi hua: ${error.message}` };
+  } else {
+    const base_slug = `${slugify(name) || "product"}-${randomUUID().slice(0, 6)}`;
+    const { data: created, error } = await supabase
+      .from("products")
+      .insert({ ...row, base_slug })
+      .select("id")
+      .single();
+    if (error) return { error: `Save nahi hua: ${error.message}` };
+    id = created.id as string;
+  }
+
+  // Naya product aadha save ho to use hata do, taaki duplicate na bane
+  const fail = async (message: string) => {
+    if (!data.id) {
+      await supabase.from("product_site_content").delete().eq("product_id", id);
+      await supabase.from("product_sites").delete().eq("product_id", id);
+      await supabase.from("products").delete().eq("id", id);
+    }
+    return { error: `Save nahi hua: ${message}` };
+  };
+
+  const { error: siteError } = await supabase.from("product_sites").upsert(
+    Object.entries(data.sites).map(([site_id, c]) => ({ product_id: id, site_id, enabled: c.enabled })),
+    { onConflict: "product_id,site_id" }
+  );
+  if (siteError) return fail(siteError.message);
+
+  for (const content of enabled) {
+    const values = { ...content, updated_at: new Date().toISOString() };
+    const updated = await supabase
+      .from("product_site_content")
+      .update(values)
+      .eq("product_id", id)
+      .eq("site_id", content.site_id)
+      .select("site_id");
+    if (updated.error) return fail(updated.error.message);
+    if (!updated.data.length) {
+      const { error } = await supabase.from("product_site_content").insert({ ...values, product_id: id });
+      if (error) return fail(error.message);
+    }
+  }
+
+  return {};
+}
+
+export async function deleteProduct(id: string): Promise<{ error?: string }> {
+  const supabase = await requireAdmin();
+
+  const { data: synced, error } = await supabase
+    .from("sync_map")
+    .select("site_id")
+    .eq("product_id", id)
+    .limit(1);
+  if (error) return { error: error.message };
+  if (synced.length) return { error: "Ye product store me sync ho chuka hai, abhi delete nahi hoga." };
+
+  for (const table of ["product_site_content", "product_sites"]) {
+    const res = await supabase.from(table).delete().eq("product_id", id);
+    if (res.error) return { error: res.error.message };
+  }
+  const res = await supabase.from("products").delete().eq("id", id).select("id");
+  if (res.error) return { error: res.error.message };
+  if (!res.data.length) return { error: "Delete nahi hua." };
+  return {};
+}

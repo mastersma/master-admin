@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { Loading, PageHeader } from "@/components/page-header";
 import { requireAdmin } from "@/lib/auth";
 
@@ -6,6 +7,9 @@ export default function ProductsPage() {
   return (
     <>
       <PageHeader title="Products" subtitle="Master se bane products" />
+      <Link href="/admin/products/new" className="btn mb-4 w-full sm:w-auto">
+        + Naya product
+      </Link>
       <Suspense fallback={<Loading />}>
         <ProductsContent />
       </Suspense>
@@ -32,7 +36,7 @@ async function ProductsContent() {
   if (!products.data?.length) {
     return (
       <p className="card p-8 text-center text-sm text-stone-500">
-        Abhi koi product nahi hai. Add karne ka form agle update me aayega.
+        Abhi koi product nahi hai.
       </p>
     );
   }
@@ -46,7 +50,8 @@ async function ProductsContent() {
       </p>
       <ul className="card mt-3 divide-y divide-stone-100">
         {products.data.map((p) => (
-          <li key={p.id} className="break-words px-5 py-4">
+          <li key={p.id}>
+            <Link href={`/admin/products/${p.id}`} className="block break-words px-5 py-4 hover:bg-stone-50">
             <p className="font-medium">{p.name}</p>
             <p className="text-sm text-stone-500">
               ₹{p.price} · Stock {p.stock_quantity ?? 0} ·{" "}
@@ -60,6 +65,7 @@ async function ProductsContent() {
                 .map((l) => l.site_id)
                 .join(", ") || "koi nahi"}
             </p>
+            </Link>
           </li>
         ))}
       </ul>

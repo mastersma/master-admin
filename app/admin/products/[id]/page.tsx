@@ -1,0 +1,16 @@
+import { Suspense } from "react";
+import { Loading, PageHeader } from "@/components/page-header";
+import { LoadForm } from "../load-form";
+
+export default function EditProductPage({ params }: { params: Promise<{ id: string }> }) {
+  return (
+    <>
+      <PageHeader title="Product edit" subtitle="Badlav karke Save dabaiye" />
+      <Suspense fallback={<Loading />}>
+        {params.then(({ id }) => (
+          <LoadForm id={id} />
+        ))}
+      </Suspense>
+    </>
+  );
+}
