@@ -26,9 +26,9 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center px-4">
-      <div className="w-full max-w-sm rounded-lg border border-stone-200 bg-white p-6">
-        <h1 className="text-xl font-semibold">Master Admin</h1>
+    <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-stone-950 via-stone-900 to-rose-950 px-4">
+      <div className="w-full max-w-sm rounded-3xl bg-white p-7 shadow-2xl sm:p-8">
+        <h1 className="text-2xl font-bold tracking-tight">Master Admin</h1>
         <p className="mt-1 text-sm text-stone-500">Sign in to continue</p>
 
         <label className="mt-6 block text-sm font-medium" htmlFor="email">
@@ -40,7 +40,7 @@ export default function LoginPage() {
           autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 text-sm outline-none focus:border-stone-900"
+          className="input mt-1"
         />
 
         <label className="mt-4 block text-sm font-medium" htmlFor="password">
@@ -53,7 +53,7 @@ export default function LoginPage() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && handleLogin()}
-          className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 text-sm outline-none focus:border-stone-900"
+          className="input mt-1"
         />
 
         {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
@@ -61,7 +61,7 @@ export default function LoginPage() {
         <button
           onClick={handleLogin}
           disabled={loading || !email || !password}
-          className="mt-6 w-full rounded-md bg-stone-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
+          className="btn mt-6 w-full"
         >
           {loading ? "Signing in..." : "Sign in"}
         </button>

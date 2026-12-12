@@ -1,14 +1,15 @@
 import { Suspense } from "react";
+import { Loading, PageHeader } from "@/components/page-header";
 import { requireAdmin } from "@/lib/auth";
 
 export default function ProductsPage() {
   return (
-    <main className="mx-auto max-w-3xl px-4 py-10">
-      <h1 className="text-2xl font-semibold">Products</h1>
-      <Suspense fallback={<p className="mt-4 text-sm text-stone-500">Loading...</p>}>
+    <>
+      <PageHeader title="Products" subtitle="Master se bane products" />
+      <Suspense fallback={<Loading />}>
         <ProductsContent />
       </Suspense>
-    </main>
+    </>
   );
 }
 
@@ -30,7 +31,7 @@ async function ProductsContent() {
   }
   if (!products.data?.length) {
     return (
-      <p className="mt-4 text-sm text-stone-500">
+      <p className="card p-8 text-center text-sm text-stone-500">
         Abhi koi product nahi hai. Add karne ka form agle update me aayega.
       </p>
     );
@@ -43,9 +44,9 @@ async function ProductsContent() {
       <p className="mt-2 text-sm text-stone-500">
         Total {products.count} (naye 100 tak dikhte hain)
       </p>
-      <ul className="mt-3 divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white">
+      <ul className="card mt-3 divide-y divide-stone-100">
         {products.data.map((p) => (
-          <li key={p.id} className="px-4 py-3">
+          <li key={p.id} className="break-words px-5 py-4">
             <p className="font-medium">{p.name}</p>
             <p className="text-sm text-stone-500">
               ₹{p.price} · Stock {p.stock_quantity ?? 0} ·{" "}

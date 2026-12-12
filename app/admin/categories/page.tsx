@@ -1,15 +1,16 @@
 import { Suspense } from "react";
+import { Loading, PageHeader } from "@/components/page-header";
 import { requireAdmin } from "@/lib/auth";
 import { AddCategoryForm, DeleteCategoryButton } from "./category-forms";
 
 export default function CategoriesPage() {
   return (
-    <main className="mx-auto max-w-3xl px-4 py-10">
-      <h1 className="text-2xl font-semibold">Categories</h1>
-      <Suspense fallback={<p className="mt-4 text-sm text-stone-500">Loading...</p>}>
+    <>
+      <PageHeader title="Categories" subtitle="Products ko groups me rakhne ke liye" />
+      <Suspense fallback={<Loading />}>
         <CategoriesContent />
       </Suspense>
-    </main>
+    </>
   );
 }
 
@@ -28,11 +29,11 @@ async function CategoriesContent() {
       ) : !categories?.length ? (
         <p className="mt-6 text-sm text-stone-500">Abhi koi category nahi hai.</p>
       ) : (
-        <ul className="mt-6 divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white">
+        <ul className="card mt-6 divide-y divide-stone-100">
           {categories.map((c) => (
-            <li key={c.id} className="flex items-center justify-between gap-4 px-4 py-3">
-              <div>
-                <p className="font-medium">{c.name}</p>
+            <li key={c.id} className="flex items-center justify-between gap-4 px-5 py-4">
+              <div className="min-w-0 break-words">
+                <p className="font-semibold">{c.name}</p>
                 <p className="text-sm text-stone-500">{c.slug}</p>
                 {c.description && <p className="text-sm text-stone-500">{c.description}</p>}
               </div>
