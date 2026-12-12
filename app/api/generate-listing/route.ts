@@ -27,9 +27,11 @@ export async function POST(request: Request) {
   const prompt = `You write product listings for "${body.brand}", an Indian online saree and ethnic wear store.
 Look at the photo and write a listing. Describe only what is visible or given in the facts below. Do not copy example wording.
 Facts from the seller (may be empty): ${JSON.stringify(body.facts ?? {})}
+Seller notes (follow these if given): ${JSON.stringify(String(body.notes ?? "").slice(0, 500))}
+Choose "category" only from this list, or leave it empty: ${JSON.stringify(body.categories ?? [])}
 These titles are already used by other stores. Write a clearly different title, opening and wording: ${JSON.stringify(body.avoid ?? [])}
 Reply with JSON only:
-{"title": "40-70 characters", "description": "120-180 words", "meta_title": "under 60 characters", "meta_description": "140-160 characters", "fabric": "", "origin": "", "color": "one main colour",
+{"title": "40-70 characters", "description": "120-180 words", "meta_title": "under 60 characters", "meta_description": "140-160 characters", "category": "", "fabric": "", "origin": "", "color": "one main colour", "occasion": ["2-4 occasions"], "material": "", "pattern": "", "gender": "female, male or unisex",
 "highlights": {${HIGHLIGHT_KEYS.filter((k) => k !== "brand").map((k) => `"${k}": ""`).join(", ")}}}
 Leave a highlight empty if you cannot tell it from the photo or facts.`;
 

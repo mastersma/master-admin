@@ -17,7 +17,7 @@ async function ProductsContent() {
   const [products, categories, sites, links] = await Promise.all([
     supabase
       .from("products")
-      .select("id, name, sku, fabric, origin, colors, price, mrp, stock_quantity, category_id, images")
+      .select("id, name, sku, fabric, origin, colors, price, mrp, stock_quantity, low_stock_threshold, category_id, images")
       .order("created_at", { ascending: false })
       .limit(1000),
     supabase.from("categories").select("id, name").order("name"),
@@ -46,6 +46,7 @@ async function ProductsContent() {
       price: Number(p.price),
       mrp: Number(p.mrp ?? 0),
       stock: p.stock_quantity ?? 0,
+      lowStock: p.low_stock_threshold ?? 5,
       categoryId: p.category_id ?? "",
       // Photo ka link na bane to bhi list dikhni chahiye
       image: p.images?.[0] ? await viewUrl(p.images[0]).catch(() => "") : "",

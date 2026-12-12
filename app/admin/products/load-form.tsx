@@ -16,8 +16,11 @@ export async function LoadForm({ id }: { id?: string }) {
   const initial: ProductData = {
     name: "", description: "", price: "", mrp: "", category_id: "", fabric: "", origin: "",
     colors: "", sizes: "", sku: "", stock_quantity: "1", weight_grams: "", featured: false,
-    highlights: {}, images: [], sites: {},
+    highlights: { net_quantity: "1", country_of_origin: "India" }, images: [], sites: {},
+    occasion: "", gender: "female", age_group: "adult", material: "", pattern: "", video_url: "",
+    low_stock_threshold: "5", buy_price: "", product_source: "", in_stock: true,
   };
+  if (!id) initial.sizes = "Free Size";
   for (const s of sites.data ?? []) initial.sites[s.id] = { ...emptyContent };
 
   if (id) {
@@ -38,7 +41,11 @@ export async function LoadForm({ id }: { id?: string }) {
       category_id: text(p.category_id), fabric: text(p.fabric), origin: text(p.origin),
       colors: (p.colors ?? []).join(", "), sizes: (p.sizes ?? []).join(", "), sku: text(p.sku),
       stock_quantity: text(p.stock_quantity), weight_grams: text(p.weight_grams),
-      featured: !!p.featured, highlights: p.highlights ?? {}, images: p.images ?? [],
+      featured: !!p.featured, in_stock: p.stock_quantity > 0 ? !!p.in_stock : true,
+      occasion: (p.occasion ?? []).join(", "), gender: p.gender || "female", age_group: p.age_group || "adult",
+      material: text(p.material), pattern: text(p.pattern), video_url: text(p.video_url),
+      low_stock_threshold: text(p.low_stock_threshold ?? 5), buy_price: text(p.buy_price),
+      product_source: text(p.product_source), highlights: p.highlights ?? {}, images: p.images ?? [],
     });
     for (const c of contents.data ?? []) {
       initial.sites[c.site_id] = {
@@ -53,7 +60,9 @@ export async function LoadForm({ id }: { id?: string }) {
   }
 
   let photos: { key: string; url: string }[] = [];
+  let videoPreview = "";
   try {
+    videoPreview = initial.video_url.startsWith("videos/") ? await viewUrl(initial.video_url) : initial.video_url;
     photos = await Promise.all(initial.images.map(async (key) => ({ key, url: await viewUrl(key) })));
   } catch (e) {
     return <p className="text-sm text-red-600">{(e as Error).message}</p>;
@@ -61,6 +70,6 @@ export async function LoadForm({ id }: { id?: string }) {
 
   return (
     <ProductForm key={id ?? "new"} initial={initial} sites={sites.data ?? []}
-      categories={categories.data ?? []} photos={photos} />
+      categories={categories.data ?? []} photos={photos} videoPreview={videoPreview} />
   );
 }

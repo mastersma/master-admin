@@ -34,6 +34,16 @@ export type ProductData = {
   weight_grams: string;
   featured: boolean;
   highlights: Record<string, string>;
+  occasion: string;
+  gender: string;
+  age_group: string;
+  material: string;
+  pattern: string;
+  video_url: string;
+  low_stock_threshold: string;
+  buy_price: string;
+  product_source: string;
+  in_stock: boolean;
   images: string[];
   sites: Record<string, SiteContent>;
 };
@@ -46,3 +56,15 @@ export const emptyContent: SiteContent = {
 export function slugify(text: string) {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80);
 }
+
+export const SIZES = ["Free Size", "XS", "S", "M", "L", "XL", "XXL", "XXXL", "4XL", "5XL", "6XL"];
+
+export const HIGHLIGHT_HINTS: Record<(typeof HIGHLIGHT_KEYS)[number], string> = {
+  border: "Lace", border_width: "Small Border", blouse: "Separate Blouse Piece", saree_fabric: "Georgette",
+  saree_pattern: "Dyed / Washed", ornamentation: "Lace Border", blouse_fabric: "Bangalori Silk",
+  pallu_details: "Same as Saree", blouse_pattern: "Solid", blouse_color: "Black", brand: "AruhiHandlooms",
+  loom_type: "Handloom", fit_shape: "Fit and Flare", length: "Calf-Length", neck: "Shoulder Straps",
+  sleeve_length: "Sleeveless", sleeve_styling: "Shoulder Strap", surface_styling: "Smocking",
+  print_or_pattern_type: "Solid", net_quantity: "1", add_on: "Jacket", type: "One Piece",
+  generic_name: "Sarees", country_of_origin: "India", transparency: "Opaque",
+};

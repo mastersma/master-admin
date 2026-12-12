@@ -9,11 +9,10 @@ import { deleteProduct, setStock } from "./actions";
 
 export type Row = {
   id: string; name: string; sku: string; fabric: string; origin: string; colors: string[];
-  price: number; mrp: number; stock: number; categoryId: string; image: string; sites: string[];
+  price: number; mrp: number; stock: number; categoryId: string; lowStock: number; image: string; sites: string[];
 };
 
 const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
-const LOW = 5;
 const pill = "inline-block max-w-full truncate rounded-full border border-stone-200 px-2.5 py-0.5 text-xs";
 
 export function ProductList({
@@ -40,7 +39,7 @@ export function ProductList({
       (!category || r.categoryId === category) &&
       (!site || r.sites.includes(site)) &&
       (!stock ||
-        (stock === "out" ? r.stock <= 0 : stock === "low" ? r.stock > 0 && r.stock <= LOW : r.stock > 0))
+        (stock === "out" ? r.stock <= 0 : stock === "low" ? r.stock > 0 && r.stock <= r.lowStock : r.stock > 0))
   );
   const filtering = !!(q || category || stock || site);
 

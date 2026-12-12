@@ -7,10 +7,13 @@ import { slugify, type ProductData } from "@/lib/product-types";
 
 export async function createUpload(contentType: string) {
   await requireAdmin();
-  if (contentType !== "image/webp" && contentType !== "image/jpeg") {
-    return { error: "Sirf photo upload ho sakti hai." };
-  }
-  const key = `products/${randomUUID()}.${contentType === "image/webp" ? "webp" : "jpg"}`;
+  const types: Record<string, string> = {
+    "image/webp": "products/.webp", "image/jpeg": "products/.jpg",
+    "video/mp4": "videos/.mp4", "video/webm": "videos/.webm",
+  };
+  if (!types[contentType]) return { error: "Sirf photo ya mp4/webm video upload ho sakti hai." };
+  const [folder, extension] = types[contentType].split("/");
+  const key = `${folder}/${randomUUID()}${extension}`;
   try {
     return { key, url: await uploadUrl(key, contentType), preview: await viewUrl(key) };
   } catch (e) {
@@ -28,6 +31,15 @@ export async function saveProduct(data: ProductData): Promise<{ error?: string }
   const weight = data.weight_grams.trim() ? Number(data.weight_grams) : null;
   const list = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
 
+  const buyPrice = data.buy_price.trim() ? Number(data.buy_price) : null;
+  const lowStock = Number(data.low_stock_threshold || 5);
+  const video = data.video_url.trim();
+
+  if (buyPrice !== null && !(buyPrice >= 0)) return { error: "Buy price sahi likhiye." };
+  if (!Number.isInteger(lowStock) || lowStock < 0) return { error: "Low stock number sahi likhiye." };
+  if (video && !video.startsWith("videos/") && !video.startsWith("https://")) {
+    return { error: "Video link https:// se shuru hona chahiye." };
+  }
   if (!name) return { error: "Product ka naam likhiye." };
   if (!(price > 0)) return { error: "Price sahi likhiye." };
   if (!(mrp >= price)) return { error: "MRP price se kam nahi ho sakta." };
@@ -85,9 +97,19 @@ export async function saveProduct(data: ProductData): Promise<{ error?: string }
     highlights: Object.fromEntries(Object.entries(data.highlights).filter(([, v]) => v.trim())),
     images: data.images,
     stock_quantity: stock,
-    in_stock: stock > 0,
+    in_stock: data.in_stock && stock > 0,
+    occasion: list(data.occasion),
+    gender: data.gender,
+    age_group: data.age_group,
+    material: data.material.trim() || null,
+    pattern: data.pattern.trim() || null,
+    video_url: video || null,
+    low_stock_threshold: lowStock,
+    buy_price: buyPrice,
+    product_source: data.product_source.trim() || null,
     featured: data.featured,
-    sku: data.sku.trim() || null,
+    sku: data.sku.trim() ||
+      `${name.replace(/[^a-z0-9]/gi, "").slice(0, 6).toUpperCase() || "PRD"}-${Math.floor(1000 + Math.random() * 9000)}`,
     weight_grams: weight,
     updated_at: new Date().toISOString(),
   };
