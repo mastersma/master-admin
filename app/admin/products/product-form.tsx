@@ -138,7 +138,7 @@ export function ProductForm({
   }
 
   // Ek store ke liye AI. fillDetails true ho to common fields bhi bharo.
-  async function generate(site: Site, image: string, avoid: string[], fillDetails: boolean) {
+  async function generate(site: Site, image: string, avoid: string[], fillDetails: boolean, brand: string) {
     const res = await fetch("/api/generate-listing", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -173,6 +173,10 @@ export function ProductForm({
           const value = text(out.highlights?.[k]);
           if (value) highlights[k] = value;
         }
+        highlights.net_quantity ||= "1";
+        highlights.country_of_origin ||= "India";
+        // Highlights sab stores me same hain, isliye brand sirf tab jab ek hi store ho
+        if (brand) highlights.brand ||= brand;
         const category = categories.find((c) => c.name.toLowerCase() === text(out.category).toLowerCase());
         const occasion = Array.isArray(out.occasion) ? out.occasion.map(text).filter(Boolean).join(", ") : "";
         const gender = text(out.gender).toLowerCase();
@@ -206,7 +210,8 @@ export function ProductForm({
       const used = sites.filter((s) => !targets.includes(s)).map((s) => content(s.id).title).filter(Boolean);
       for (const [i, target] of targets.entries()) {
         setBusy(`AI ${target.name} ke liye likh raha hai (${i + 1}/${targets.length}, 1 minute tak lag sakta hai)...`);
-        used.push(await generate(target, image, used, !only && i === 0));
+        const brand = targets.length === 1 ? target.name : "";
+        used.push(await generate(target, image, used, !only && i === 0, brand));
       }
     });
 
@@ -298,6 +303,7 @@ export function ProductForm({
         <button type="button" className="btn mt-3 w-full sm:w-auto" disabled={!!busy} onClick={() => writeWithAi()}>
           ✨ Generate with AI
         </button>
+        <p className="mt-2 text-xs text-amber-800">Fabric jaisi cheezein AI ka andaza hain. Save se pehle zaroor check kijiye.</p>
         <div className="mt-2">{status}</div>
       </section>
 

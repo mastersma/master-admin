@@ -25,15 +25,16 @@ export async function POST(request: Request) {
   if (!image.startsWith("data:image/")) return fail("Pehle photo upload kijiye.");
 
   const prompt = `You write product listings for "${body.brand}", an Indian online saree and ethnic wear store.
-Look at the photo and write a listing. Describe only what is visible or given in the facts below. Do not copy example wording.
+Look at the photo and write a listing. Do not copy example wording. Facts and notes from the seller always override what you see. Never invent certifications, awards or wash care claims in the title or description.
 Facts from the seller (may be empty): ${JSON.stringify(body.facts ?? {})}
 Seller notes (follow these if given): ${JSON.stringify(String(body.notes ?? "").slice(0, 500))}
-Choose "category" only from this list, or leave it empty: ${JSON.stringify(body.categories ?? [])}
+Choose "category" as the closest match from this list (empty only if the list is empty or nothing fits): ${JSON.stringify(body.categories ?? [])}
 These titles are already used by other stores. Write a clearly different title, opening and wording: ${JSON.stringify(body.avoid ?? [])}
 Reply with JSON only:
 {"title": "40-70 characters", "description": "120-180 words", "meta_title": "under 60 characters", "meta_description": "140-160 characters", "category": "", "fabric": "", "origin": "", "color": "one main colour", "occasion": ["2-4 occasions"], "material": "", "pattern": "", "gender": "female, male or unisex",
 "highlights": {${HIGHLIGHT_KEYS.filter((k) => k !== "brand").map((k) => `"${k}": ""`).join(", ")}}}
-Leave a highlight empty if you cannot tell it from the photo or facts.`;
+Fill EVERY field and EVERY highlight that applies to this garment, using short values (1-4 words). When you are not certain (for example fabric, blouse fabric, loom type), give your most likely estimate from the look of the photo instead of leaving it empty. The seller will check them.
+Leave a highlight empty only if it cannot apply to this garment. For a saree, leave fit_shape, neck, sleeve_length, sleeve_styling, add_on and type empty, and give the saree length (for example "5.5 m") in length.`;
 
   // NVIDIA purane model band karta rehta hai, isliye ek ke baad dusra try karo.
   // Vercel me NVIDIA_VISION_MODEL daal kar bina code badle naya model laga sakte hain.
