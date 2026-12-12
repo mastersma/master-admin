@@ -138,7 +138,7 @@ export function ProductForm({
   }
 
   // Ek store ke liye AI. fillDetails true ho to common fields bhi bharo.
-  async function generate(site: Site, image: string, avoid: string[], fillDetails: boolean, brand: string) {
+  async function generate(site: Site, image: string, avoid: string[], fillDetails: boolean) {
     const res = await fetch("/api/generate-listing", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -175,8 +175,8 @@ export function ProductForm({
         }
         highlights.net_quantity ||= "1";
         highlights.country_of_origin ||= "India";
-        // Highlights sab stores me same hain, isliye brand sirf tab jab ek hi store ho
-        if (brand) highlights.brand ||= brand;
+        // Brand har store ka apna naam hai, common highlights me save nahi karte
+        delete highlights.brand;
         const category = categories.find((c) => c.name.toLowerCase() === text(out.category).toLowerCase());
         const occasion = Array.isArray(out.occasion) ? out.occasion.map(text).filter(Boolean).join(", ") : "";
         const gender = text(out.gender).toLowerCase();
@@ -210,8 +210,7 @@ export function ProductForm({
       const used = sites.filter((s) => !targets.includes(s)).map((s) => content(s.id).title).filter(Boolean);
       for (const [i, target] of targets.entries()) {
         setBusy(`AI ${target.name} ke liye likh raha hai (${i + 1}/${targets.length}, 1 minute tak lag sakta hai)...`);
-        const brand = targets.length === 1 ? target.name : "";
-        used.push(await generate(target, image, used, !only && i === 0, brand));
+        used.push(await generate(target, image, used, !only && i === 0));
       }
     });
 
@@ -396,7 +395,7 @@ export function ProductForm({
         <details open className="sm:col-span-2">
           <summary className="cursor-pointer py-2 text-sm font-semibold">Product Highlights</summary>
           <div className="mt-2 grid gap-3 sm:grid-cols-2">
-            {HIGHLIGHT_KEYS.map((k) => (
+            {HIGHLIGHT_KEYS.filter((k) => k !== "brand").map((k) => (
               <Field key={k} label={k.replaceAll("_", " ")}>
                 <input className="input" placeholder={`e.g. ${HIGHLIGHT_HINTS[k]}`} value={data.highlights[k] ?? ""}
                   onChange={(e) => set({ highlights: { ...data.highlights, [k]: e.target.value } })} />
@@ -422,6 +421,7 @@ export function ProductForm({
             <button type="button" disabled={!!busy} onClick={() => writeWithAi(site)} className="btn w-full sm:w-auto">
               ✨ Sirf {site.name} ka SEO dobara likho
             </button>
+            <p className="rounded-xl bg-stone-100 p-3 text-sm text-stone-700">Brand: <b>{site.name}</b> (apne aap)</p>
             <Field label="Title *">
               <input className="input" value={c.title} onChange={(e) => setSite(tab, { title: e.target.value })}
                 onBlur={() => !c.slug && setSite(tab, { slug: slugify(c.title) })} />
