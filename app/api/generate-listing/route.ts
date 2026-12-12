@@ -3,6 +3,13 @@ import { HIGHLIGHT_KEYS } from "@/lib/product-types";
 
 export const maxDuration = 60;
 
+const MODELS = [
+  "nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+  "meta/muse-glimmer-30b",
+  "google/diffusiongemma-26b-a4b-it",
+];
+
 const fail = (error: string, status = 400) => Response.json({ error }, { status });
 
 export async function POST(request: Request) {
@@ -26,38 +33,59 @@ Reply with JSON only:
 "highlights": {${HIGHLIGHT_KEYS.filter((k) => k !== "brand").map((k) => `"${k}": ""`).join(", ")}}}
 Leave a highlight empty if you cannot tell it from the photo or facts.`;
 
-  try {
-    const res = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "meta/llama-3.2-11b-vision-instruct",
-        temperature: 0.4,
-        max_tokens: 1536,
-        response_format: { type: "json_object" },
-        messages: [
-          {
-            role: "user",
-            content: [
-              { type: "text", text: prompt },
-              { type: "image_url", image_url: { url: image } },
-            ],
-          },
-        ],
-      }),
-      signal: AbortSignal.timeout(55_000),
-    });
+  // NVIDIA purane model band karta rehta hai, isliye ek ke baad dusra try karo.
+  // Vercel me NVIDIA_VISION_MODEL daal kar bina code badle naya model laga sakte hain.
+  const models = [process.env.NVIDIA_VISION_MODEL?.trim(), ...MODELS].filter(Boolean) as string[];
+  const deadline = Date.now() + 55_000;
+  const tried: string[] = [];
 
-    if (res.status === 429) return fail("AI abhi busy hai. 1 minute baad try kijiye.", 429);
-    if (!res.ok) return fail(`AI error ${res.status}: ${(await res.text()).slice(0, 200)}`, 502);
+  for (const model of models) {
+    const left = deadline - Date.now();
+    if (left < 8_000) break;
+    try {
+      const res = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model,
+          temperature: 0.4,
+          max_tokens: 2048,
+          messages: [
+            {
+              role: "user",
+              content: [
+                { type: "text", text: prompt },
+                { type: "image_url", image_url: { url: image } },
+              ],
+            },
+          ],
+        }),
+        signal: AbortSignal.timeout(left),
+      });
 
-    const json = await res.json();
-    const text: string = json.choices?.[0]?.message?.content ?? "";
-    const match = text.match(/\{[\s\S]*\}/);
-    if (!match) return fail("AI ka jawab samajh nahi aaya. Dobara try kijiye.", 502);
-    return Response.json(JSON.parse(match[0]));
-  } catch (e) {
-    const timeout = (e as Error).name === "TimeoutError";
-    return fail(timeout ? "AI ne der kar di. Dobara try kijiye." : "AI ka jawab nahi mila. Dobara try kijiye.", 502);
+      if (res.status === 429) return fail("AI abhi busy hai. 1 minute baad try kijiye.", 429);
+      if (res.status === 401 || res.status === 403) {
+        return fail(`NVIDIA key reject hui (${res.status}). Nayi key banakar Vercel me NVIDIA_API_KEY badliye.`, 502);
+      }
+      if (!res.ok) {
+        tried.push(`${model}: ${res.status}`);
+        continue;
+      }
+
+      const json = await res.json();
+      const text: string = (json.choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "");
+      const match = text.match(/\{[\s\S]*\}/);
+      if (match) {
+        try {
+          const listing = JSON.parse(match[0]);
+          if (listing.title && listing.description) return Response.json(listing);
+        } catch {}
+      }
+      tried.push(`${model}: jawab samajh nahi aaya`);
+    } catch (e) {
+      tried.push(`${model}: ${(e as Error).name === "TimeoutError" ? "time out" : "connection error"}`);
+    }
   }
+
+  return fail(`AI se listing nahi bani. ${tried.join(" | ")}`, 502);
 }

@@ -161,3 +161,16 @@ export async function deleteProduct(id: string): Promise<{ error?: string }> {
   if (!res.data.length) return { error: "Delete nahi hua." };
   return {};
 }
+
+export async function setStock(id: string, stock: number): Promise<{ error?: string }> {
+  const supabase = await requireAdmin();
+  if (!Number.isInteger(stock) || stock < 0) return { error: "Stock sahi nahi hai." };
+  const { data, error } = await supabase
+    .from("products")
+    .update({ stock_quantity: stock, in_stock: stock > 0, updated_at: new Date().toISOString() })
+    .eq("id", id)
+    .select("id");
+  if (error) return { error: error.message };
+  if (!data.length) return { error: "Stock save nahi hua." };
+  return {};
+}

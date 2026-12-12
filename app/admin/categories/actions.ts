@@ -1,66 +1,44 @@
 "use server";
 
-import { refresh } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
+import { slugify } from "@/lib/product-types";
 
-export type ActionState = { error: string; ok: string };
-
-export async function addCategory(
-  _prev: ActionState,
-  formData: FormData
-): Promise<ActionState> {
+export async function saveCategory(input: {
+  id?: string;
+  name: string;
+  slug: string;
+  description: string;
+}): Promise<{ error?: string }> {
   const supabase = await requireAdmin();
-  const name = String(formData.get("name") ?? "").trim();
-  const description = String(formData.get("description") ?? "").trim();
-  const slug = name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+  const name = input.name.trim();
+  const slug = slugify(input.slug || name);
+  if (!name) return { error: "Category ka naam likhiye." };
+  if (!slug) return { error: "Slug English letters ya numbers me likhiye." };
 
-  if (!slug) return { error: "Naam English letters ya numbers me likhiye.", ok: "" };
-
-  const { error } = await supabase
-    .from("categories")
-    .insert({ name, slug, description: description || null });
+  const row = { name, slug, description: input.description.trim() || null };
+  const { data, error } = input.id
+    ? await supabase.from("categories").update(row).eq("id", input.id).select("id")
+    : await supabase.from("categories").insert(row).select("id");
 
   if (error) {
-    return {
-      error:
-        error.code === "23505"
-          ? "Is naam/slug ki category pehle se hai."
-          : `Save nahi hui: ${error.message}`,
-      ok: "",
-    };
+    return { error: error.code === "23505" ? "Ye slug pehle se hai." : `Save nahi hui: ${error.message}` };
   }
-
-  refresh();
-  return { error: "", ok: `"${name}" add ho gayi.` };
+  if (!data.length) return { error: "Save nahi hui." };
+  return {};
 }
 
-export async function deleteCategory(
-  _prev: ActionState,
-  formData: FormData
-): Promise<ActionState> {
+export async function deleteCategory(id: string): Promise<{ error?: string }> {
   const supabase = await requireAdmin();
-  const id = String(formData.get("id") ?? "");
-
   const { count, error: countError } = await supabase
     .from("products")
     .select("id", { count: "exact", head: true })
     .eq("category_id", id);
 
-  if (countError) return { error: `Check nahi hua: ${countError.message}`, ok: "" };
-  if (count) return { error: `Isme ${count} product hain, delete nahi hogi.`, ok: "" };
+  if (countError) return { error: `Check nahi hua: ${countError.message}` };
+  if (count) return { error: `Isme ${count} product hain, delete nahi hogi.` };
 
-  const { data, error } = await supabase
-    .from("categories")
-    .delete()
-    .eq("id", id)
-    .select("id");
-
-  if (error) return { error: `Delete nahi hui: ${error.message}`, ok: "" };
-  if (!data?.length) return { error: "Delete nahi hui.", ok: "" };
-
-  refresh();
-  return { error: "", ok: "" };
+  const { data, error } = await supabase.from("categories").delete().eq("id", id).select("id");
+  if (error) return { error: `Delete nahi hui: ${error.message}` };
+  if (!data.length) return { error: "Delete nahi hui." };
+  return {};
 }

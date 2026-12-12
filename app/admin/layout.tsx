@@ -42,7 +42,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </form>
       </div>
 
-      <main className="mx-auto max-w-5xl px-4 pb-28 pt-6 sm:px-8 lg:py-10">{children}</main>
+      <main className="mx-auto max-w-6xl px-4 pb-28 pt-6 sm:px-8 lg:py-10">{children}</main>
 
       <nav className="fixed inset-x-0 bottom-0 z-10 flex border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
         <Suspense>

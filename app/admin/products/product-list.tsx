@@ -1,0 +1,164 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Icon } from "@/components/icons";
+import { PageHeader } from "@/components/page-header";
+import { deleteProduct, setStock } from "./actions";
+
+export type Row = {
+  id: string; name: string; sku: string; fabric: string; origin: string; colors: string[];
+  price: number; mrp: number; stock: number; categoryId: string; image: string; sites: string[];
+};
+
+const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
+const LOW = 5;
+const pill = "inline-block max-w-full truncate rounded-full border border-stone-200 px-2.5 py-0.5 text-xs";
+
+export function ProductList({
+  rows, categories, sites,
+}: {
+  rows: Row[];
+  categories: { id: string; name: string }[];
+  sites: { id: string; name: string }[];
+}) {
+  const router = useRouter();
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("");
+  const [stock, setStockFilter] = useState("");
+  const [site, setSite] = useState("");
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+
+  const categoryName = new Map(categories.map((c) => [c.id, c.name]));
+  const siteName = new Map(sites.map((s) => [s.id, s.name]));
+  const q = search.trim().toLowerCase();
+  const shown = rows.filter(
+    (r) =>
+      (!q || [r.name, r.sku, r.fabric, r.origin].some((v) => v.toLowerCase().includes(q))) &&
+      (!category || r.categoryId === category) &&
+      (!site || r.sites.includes(site)) &&
+      (!stock ||
+        (stock === "out" ? r.stock <= 0 : stock === "low" ? r.stock > 0 && r.stock <= LOW : r.stock > 0))
+  );
+  const filtering = !!(q || category || stock || site);
+
+  async function act(id: string, action: () => Promise<{ error?: string }>) {
+    setBusy(id);
+    setError("");
+    try {
+      const result = await action();
+      if (result.error) setError(result.error);
+      else router.refresh();
+    } catch {
+      setError("Server se jawab nahi mila.");
+    }
+    setBusy("");
+  }
+
+  return (
+    <>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <PageHeader
+          title="Manage Products"
+          subtitle={`${filtering ? `${shown.length} of ${rows.length}` : rows.length} products · Master me saved`}
+        />
+        <Link href="/admin/products/new" className="btn mb-6 w-full sm:w-auto">+ Add Product</Link>
+      </div>
+
+      <div className="mb-4 flex flex-col gap-3 xl:flex-row xl:justify-between">
+        <input className="input xl:max-w-xs" placeholder="Search by name, SKU, fabric..."
+          aria-label="Search products" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <select className="input" aria-label="Category filter" value={category} onChange={(e) => setCategory(e.target.value)}>
+            <option value="">All Categories</option>
+            {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+          <select className="input" aria-label="Stock filter" value={stock} onChange={(e) => setStockFilter(e.target.value)}>
+            <option value="">All Stock</option>
+            <option value="in">In Stock</option>
+            <option value="low">Low Stock</option>
+            <option value="out">Out of Stock</option>
+          </select>
+          <select className="input" aria-label="Store filter" value={site} onChange={(e) => setSite(e.target.value)}>
+            <option value="">All Stores</option>
+            {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        </div>
+      </div>
+
+      {error && <p role="alert" className="mb-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+
+      {!shown.length ? (
+        <p className="card p-10 text-center text-sm text-stone-500">
+          {rows.length ? "Is search/filter me koi product nahi mila." : "Abhi koi product nahi hai."}
+        </p>
+      ) : (
+        <div className="card overflow-hidden">
+          <div className="hidden grid-cols-12 gap-3 border-b border-stone-200 bg-stone-50 px-4 py-3 text-xs font-semibold uppercase tracking-wider text-stone-500 md:grid">
+            <div className="col-span-4">Product</div>
+            <div className="col-span-2">Stores</div>
+            <div className="col-span-2">Category</div>
+            <div className="col-span-1">Price</div>
+            <div className="col-span-2">Stock</div>
+            <div className="col-span-1 text-right">Actions</div>
+          </div>
+          <ul className="divide-y divide-stone-100">
+            {shown.map((r) => (
+              <li key={r.id} className="grid grid-cols-2 gap-3 px-4 py-3 md:grid-cols-12 md:items-center">
+                <Link href={`/admin/products/${r.id}`} className="col-span-2 flex min-w-0 items-center gap-3 md:col-span-4">
+                  <span className="h-16 w-12 shrink-0 overflow-hidden rounded-lg bg-stone-100">
+                    {r.image && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={r.image} alt="" crossOrigin="anonymous" loading="lazy" className="h-full w-full object-cover" />
+                    )}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="line-clamp-1 text-sm font-semibold hover:underline">{r.name}</span>
+                    <span className="block text-xs text-stone-500">
+                      {r.fabric || "—"} · {r.origin || "—"}{r.sku ? ` · SKU ${r.sku}` : ""}
+                    </span>
+                    {!!r.colors.length && <span className="block text-xs text-rose-800">{r.colors.join(" · ")}</span>}
+                  </span>
+                </Link>
+                <div className="col-span-2 flex flex-wrap gap-1 md:col-span-2">
+                  {r.sites.length
+                    ? r.sites.map((id) => <span key={id} className={pill}>{siteName.get(id) ?? id}</span>)
+                    : <span className="text-xs text-stone-400">Koi store nahi</span>}
+                </div>
+                <div className="min-w-0 md:col-span-2">
+                  <span className={pill}>{categoryName.get(r.categoryId) ?? "No category"}</span>
+                </div>
+                <div className="text-right text-sm md:col-span-1 md:text-left">
+                  <span className="font-semibold">{inr(r.price)}</span>
+                  {r.mrp > r.price && <span className="ml-1 text-xs text-stone-400 line-through md:ml-0 md:block">{inr(r.mrp)}</span>}
+                </div>
+                <div className="flex items-center gap-1 md:col-span-2">
+                  <button aria-label="Decrease stock" disabled={busy === r.id || r.stock <= 0}
+                    onClick={() => act(r.id, () => setStock(r.id, r.stock - 1))}
+                    className="h-9 w-9 rounded-lg border border-stone-200 disabled:opacity-40">−</button>
+                  <span className="min-w-8 text-center text-sm font-semibold">{r.stock}</span>
+                  <button aria-label="Increase stock" disabled={busy === r.id}
+                    onClick={() => act(r.id, () => setStock(r.id, r.stock + 1))}
+                    className="h-9 w-9 rounded-lg border border-stone-200 disabled:opacity-40">+</button>
+                  {r.stock <= 0 && <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs text-white">Out</span>}
+                </div>
+                <div className="flex justify-end gap-1 md:col-span-1">
+                  <Link href={`/admin/products/${r.id}`} aria-label={`Edit ${r.name}`} className="rounded-lg p-2 text-stone-600 hover:bg-stone-100">
+                    <Icon name="edit" className="h-4 w-4" />
+                  </Link>
+                  <button aria-label={`Delete ${r.name}`} disabled={busy === r.id}
+                    onClick={() => { if (confirm(`"${r.name}" delete karein?`)) act(r.id, () => deleteProduct(r.id)); }}
+                    className="rounded-lg p-2 text-red-600 hover:bg-red-50">
+                    <Icon name="trash" className="h-4 w-4" />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  );
+}
