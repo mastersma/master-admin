@@ -155,6 +155,14 @@ function isToday(iso?: string) {
   return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
 }
 
+function isYesterday(iso?: string) {
+  if (!iso) return false;
+  const d = new Date(iso);
+  const y = new Date();
+  y.setDate(y.getDate() - 1);
+  return d.getFullYear() === y.getFullYear() && d.getMonth() === y.getMonth() && d.getDate() === y.getDate();
+}
+
 const STEP_CARDS: { key: StepKey; title: string; hint: string }[] = [
   { key: 'cod', title: 'COD confirm karein', hint: 'Customer se haan lein' },
   { key: 'supplier', title: 'Supplier ko order dein', hint: 'Abhi order nahi kiya' },
@@ -211,6 +219,28 @@ export default function OrdersOverview({
   }, [withStep]);
   const lateCount = withStep.filter(({ s }) => s.late).length;
 
+  // Aaj / kal ki sale: sab stores milakar. Cancel aur fail hue orders ginti me nahi.
+  const sale = useMemo(() => {
+    const live = allOrders.filter((o) => o.status !== 'cancelled' && o.status !== 'failed');
+    const sum = (list: OverviewOrder[]) => list.reduce((t, o) => t + (o.total_amount || 0), 0);
+    const today = live.filter((o) => isToday(o.created_at));
+    const kal = live.filter((o) => isYesterday(o.created_at));
+    const cod = today.filter((o) => o.payment_method === 'cod');
+    const paid = today.filter(
+      (o) => o.payment_method !== 'cod' && o.payment_method !== 'partial' && getStep(o).key !== 'payment'
+    );
+    return {
+      count: today.length,
+      value: sum(today),
+      codValue: sum(cod),
+      codCount: cod.length,
+      paidValue: sum(paid),
+      paidCount: paid.length,
+      kalCount: kal.length,
+      kalValue: sum(kal),
+    };
+  }, [allOrders]);
+
   const rows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return withStep
@@ -235,6 +265,36 @@ export default function OrdersOverview({
 
   return (
     <div className="grid gap-6">
+      {/* 0. Aaj ki sale */}
+      <section className="grid gap-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-sm font-semibold">Aaj ki sale (sab stores)</h2>
+          <p className="text-xs text-muted-foreground">
+            Kal: {sale.kalCount} orders · {formatINR(sale.kalValue)}
+          </p>
+        </div>
+        <div className="grid grid-cols-2 gap-3 @min-[760px]:grid-cols-4">
+          <div className="rounded-xl border border-border/60 bg-card p-3 sm:p-4">
+            <p className="text-xs text-muted-foreground">Aaj ke orders</p>
+            <p className="mt-1 text-2xl font-bold">{sale.count}</p>
+          </div>
+          <div className="rounded-xl border border-primary/30 bg-primary/5 p-3 sm:p-4">
+            <p className="text-xs text-muted-foreground">Aaj ki total sale</p>
+            <p className="mt-1 truncate text-2xl font-bold text-primary">{formatINR(sale.value)}</p>
+          </div>
+          <div className="rounded-xl border border-border/60 bg-card p-3 sm:p-4">
+            <p className="text-xs text-muted-foreground">Prepaid, paisa aa gaya</p>
+            <p className="mt-1 truncate text-2xl font-bold text-green-800">{formatINR(sale.paidValue)}</p>
+            <p className="text-[11px] text-muted-foreground">{sale.paidCount} orders</p>
+          </div>
+          <div className="rounded-xl border border-border/60 bg-card p-3 sm:p-4">
+            <p className="text-xs text-muted-foreground">COD, delivery par milega</p>
+            <p className="mt-1 truncate text-2xl font-bold text-amber-900">{formatINR(sale.codValue)}</p>
+            <p className="text-[11px] text-muted-foreground">{sale.codCount} orders</p>
+          </div>
+        </div>
+      </section>
+
       {/* 1. Kis store se order aaya */}
       <section className="grid gap-2">
         <h2 className="text-sm font-semibold">1. Kis store se order aaya</h2>
