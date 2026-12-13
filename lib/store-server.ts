@@ -21,6 +21,19 @@ export function storeBaseUrl(siteId: string, domain: string) {
   return (process.env[storeApiUrlName(siteId)]?.trim() || domain).replace(/\/+$/, "");
 }
 
+// SutiSaree aur Mishaboutique me trailingSlash on hai, wo /orders ko /orders/ par
+// bhejte hain. Sirf usi address par, sirf "/" jodne wala redirect follow hota hai,
+// taaki login cookie kahin aur na jaye.
+export async function fetchStore(url: string, init: RequestInit) {
+  const res = await fetch(url, { ...init, redirect: "manual" });
+  const location = res.headers.get("location");
+  if ((res.status !== 307 && res.status !== 308) || !location) return res;
+  const from = new URL(url);
+  const to = new URL(location, from);
+  if (to.origin !== from.origin || to.pathname !== `${from.pathname}/`) return res;
+  return fetch(to, { ...init, redirect: "manual" });
+}
+
 // Store ke lib/admin-auth.ts jaisa token, sirf 2 minute ke liye
 export function adminCookie(secret: string) {
   const now = Math.floor(Date.now() / 1000);

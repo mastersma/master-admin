@@ -1,5 +1,5 @@
 import { toMirrorRow } from "@/lib/orders";
-import { adminCookie, adminSecret, adminSecretName, storeApiUrlName, storeBaseUrl } from "@/lib/store-server";
+import { adminCookie, adminSecret, adminSecretName, fetchStore, storeApiUrlName, storeBaseUrl } from "@/lib/store-server";
 import { createClient } from "@/lib/supabase/server";
 import { masterService } from "@/lib/supabase/service";
 
@@ -61,11 +61,10 @@ async function forward(request: Request, ctx: { params: Promise<{ site: string; 
 
   let res: Response;
   try {
-    res = await fetch(`${base}/api/${route}${url.search}`, {
+    res = await fetchStore(`${base}/api/${route}${url.search}`, {
       method,
       headers,
       body: method === "GET" ? undefined : await request.arrayBuffer(),
-      redirect: "manual",
       cache: "no-store",
       signal: AbortSignal.timeout(55_000),
     });
@@ -73,7 +72,7 @@ async function forward(request: Request, ctx: { params: Promise<{ site: string; 
     return fail(`${site.name}: website se jawab nahi mila. Dobara karne se pehle store admin me check kijiye.`, 502);
   }
   if (res.status >= 300 && res.status < 400) {
-    return fail(`${site.name}: domain dusre address par redirect karta hai (${res.headers.get("location")}). Master me domain theek kijiye.`, 502);
+    return fail(`${site.name}: store ka address redirect karta hai (${res.headers.get("location")}). ${storeApiUrlName(siteId)} check kijiye.`, 502);
   }
   if (res.status === 401 && route.startsWith("admin/")) {
     return fail(`${site.name}: store ne ${adminSecretName(siteId)} reject kar diya.`, 502);
