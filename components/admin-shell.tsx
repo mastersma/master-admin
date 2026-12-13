@@ -112,7 +112,7 @@ export function AdminShell({ children, signOut }: { children: ReactNode; signOut
           </button>
           <p className="font-serif text-base font-bold text-primary">{current?.label ?? "Admin"}</p>
         </header>
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</main>
+        <main className="mx-auto w-full max-w-6xl has-[[data-wide]]:max-w-[110rem] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</main>
       </div>
     </div>
   );

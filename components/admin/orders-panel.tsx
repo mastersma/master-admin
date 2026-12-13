@@ -39,7 +39,7 @@ import type { SupplierOrder } from '@/lib/supplier-order';
 // so every button / handler works exactly as on desktop). `data-label` on a
 // cell is shown as a small caption above its value on mobile.
 const M_LABEL =
-  'max-lg:before:mb-1 max-lg:before:block max-lg:before:text-[10px] max-lg:before:font-semibold max-lg:before:uppercase max-lg:before:tracking-wider max-lg:before:text-muted-foreground max-lg:before:content-[attr(data-label)]';
+  '@max-[1280px]:before:mb-1 @max-[1280px]:before:block @max-[1280px]:before:text-[10px] @max-[1280px]:before:font-semibold @max-[1280px]:before:uppercase @max-[1280px]:before:tracking-wider @max-[1280px]:before:text-muted-foreground @max-[1280px]:before:content-[attr(data-label)]';
 
 const STATUS_BORDER_COLOR: Record<string, string> = {
   pending: 'border-l-amber-400',
@@ -747,7 +747,7 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
   };
 
   return (
-    <div className="grid gap-6">
+    <div data-wide className="@container grid gap-6">
       {(loading || problems.length > 0) && (
         <div role="status" className="space-y-1 rounded-lg border border-border/60 bg-card p-3 text-sm">
           {loading && <p>Orders load ho rahe hain…</p>}
@@ -876,9 +876,9 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
         </div>
       )}
 
-      <div className="rounded-lg lg:overflow-x-auto lg:border lg:border-border/60 lg:bg-card">
+      <div className="rounded-lg @min-[1280px]:overflow-x-auto @min-[1280px]:border @min-[1280px]:border-border/60 @min-[1280px]:bg-card">
         {/* Mobile only: the table header (with its select-all box) is hidden. */}
-        <div className="mb-3 flex items-center gap-3 rounded-lg border border-border/60 bg-card px-3 py-2.5 lg:hidden">
+        <div className="mb-3 flex items-center gap-3 rounded-lg border border-border/60 bg-card px-3 py-2.5 @min-[1280px]:hidden">
           <Checkbox
             checked={allVisibleSelected ? true : someVisibleSelected ? 'indeterminate' : false}
             onCheckedChange={toggleSelectAllVisible}
@@ -886,8 +886,8 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
           />
           <span className="text-sm text-muted-foreground">Select all ({filteredOrders.length})</span>
         </div>
-        <table className="block w-full table-auto lg:table lg:min-w-[900px]">
-          <thead className="bg-muted/40 text-left text-xs uppercase tracking-wider text-muted-foreground max-lg:hidden">
+        <table className="block w-full table-auto @min-[1280px]:table @min-[1280px]:min-w-[900px]">
+          <thead className="bg-muted/40 text-left text-xs uppercase tracking-wider text-muted-foreground @max-[1280px]:hidden">
             <tr>
               <th className="w-10 px-4 py-3">
                 <Checkbox
@@ -907,10 +907,10 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
               <th className="px-4 py-3">Actions</th>
             </tr>
           </thead>
-          <tbody className="max-lg:block">
+          <tbody className="@max-[1280px]:grid @max-[1280px]:grid-cols-1 @max-[1280px]:items-start @max-[1280px]:gap-x-3 @min-[680px]:@max-[1280px]:grid-cols-2 @min-[1050px]:@max-[1280px]:grid-cols-3">
             {filteredOrders.length === 0 ? (
-              <tr className="max-lg:block">
-                <td colSpan={10} className="px-4 py-10 text-center text-sm text-muted-foreground max-lg:block max-lg:rounded-lg max-lg:border max-lg:bg-card">
+              <tr className="@max-[1280px]:col-span-full @max-[1280px]:block">
+                <td colSpan={10} className="px-4 py-10 text-center text-sm text-muted-foreground @max-[1280px]:block @max-[1280px]:rounded-lg @max-[1280px]:border @max-[1280px]:bg-card">
                   No orders match your search or filters.
                 </td>
               </tr>
@@ -1844,19 +1844,19 @@ function OrderRow({
       <tr
         data-focus-id={order.id}
         className={`border-t border-l-4 ${STATUS_BORDER_COLOR[order.status] || 'border-l-transparent'} ${
-          selected ? 'bg-destructive/5' : order.status === 'cancelled' ? 'bg-red-50/50' : 'max-lg:bg-card'
-        } max-lg:relative max-lg:grid max-lg:grid-cols-2 max-lg:gap-x-3 max-lg:gap-y-3 max-lg:rounded-lg max-lg:border-y max-lg:border-r max-lg:p-3 ${
-          open ? 'max-lg:mb-0 max-lg:rounded-b-none' : 'max-lg:mb-3'
+          selected ? 'bg-destructive/5' : order.status === 'cancelled' ? 'bg-red-50/50' : '@max-[1280px]:bg-card'
+        } @max-[1280px]:relative @max-[1280px]:grid @max-[1280px]:grid-cols-2 @max-[1280px]:gap-x-3 @max-[1280px]:gap-y-3 @max-[1280px]:mb-3 @max-[1280px]:content-start @max-[1280px]:rounded-lg @max-[1280px]:border-y @max-[1280px]:border-r @max-[1280px]:p-3 ${
+          open ? '@max-[1280px]:mb-0 @max-[1280px]:rounded-b-none' : '@max-[1280px]:mb-3'
         }`}
       >
-        <td className={`px-4 py-3 align-top max-lg:absolute max-lg:right-3 max-lg:top-3 max-lg:z-10 max-lg:p-0`}>
+        <td className={`px-4 py-3 align-top @max-[1280px]:absolute @max-[1280px]:right-3 @max-[1280px]:top-3 @max-[1280px]:z-10 @max-[1280px]:p-0`}>
           <Checkbox
             checked={selected}
             onCheckedChange={() => onToggleSelect(order.id)}
             aria-label={`Select order ${order.id}`}
           />
         </td>
-        <td className={`px-4 py-3 align-top max-lg:col-span-2 max-lg:block max-lg:p-0 max-lg:pr-9`}>
+        <td className={`px-4 py-3 align-top @max-[1280px]:col-span-2 @max-[1280px]:block @max-[1280px]:p-0 @max-[1280px]:pr-9`}>
           <div className="flex items-center gap-1.5">
             <span className="font-mono text-xs font-semibold" title={order.id}>
               #{shortId}
@@ -1874,7 +1874,7 @@ function OrderRow({
             {storeOf(order.id).name}
           </span>
         </td>
-        <td className={`px-4 py-3 align-top max-lg:col-span-2 max-lg:block max-lg:p-0`}>
+        <td className={`px-4 py-3 align-top @max-[1280px]:col-span-2 @max-[1280px]:block @max-[1280px]:p-0`}>
           <div className="text-sm font-medium">{order.customer_name || 'Guest'}</div>
           {order.is_international && (
             <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] font-semibold">
@@ -1915,7 +1915,7 @@ function OrderRow({
             </div>
           )}
         </td>
-        <td className={`px-4 py-3 align-top max-lg:col-span-2 max-lg:block max-lg:p-0`}>
+        <td className={`px-4 py-3 align-top @max-[1280px]:col-span-2 @max-[1280px]:block @max-[1280px]:p-0`}>
           <div className="flex items-center gap-2">
             <OrderItemThumbs items={order.items} />
             <div className="text-xs">
@@ -1923,14 +1923,14 @@ function OrderRow({
                 <Link
                   href={`${storeOf(order.id).domain}/product/${order.items[0].slug}`}
                   target="_blank"
-                  className="flex max-w-[9rem] items-center gap-1 truncate font-medium hover:underline max-lg:max-w-[15rem]"
+                  className="flex max-w-[9rem] items-center gap-1 truncate font-medium hover:underline @max-[1280px]:max-w-[15rem]"
                   title="Open the exact colour/variation ordered"
                 >
                   <span className="truncate">{order.items[0]?.product_name || '—'}</span>
                   <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground" />
                 </Link>
               ) : (
-                <div className="max-w-[9rem] truncate font-medium max-lg:max-w-[15rem]">{order.items[0]?.product_name || '—'}</div>
+                <div className="max-w-[9rem] truncate font-medium @max-[1280px]:max-w-[15rem]">{order.items[0]?.product_name || '—'}</div>
               )}
               {order.items.length > 1 && (
                 <div className="font-medium text-primary">
@@ -1952,11 +1952,11 @@ function OrderRow({
             </div>
           </div>
         </td>
-        <td data-label="Date" className={`px-4 py-3 align-top text-sm ${M_LABEL} max-lg:block max-lg:p-0`}>
+        <td data-label="Date" className={`px-4 py-3 align-top text-sm ${M_LABEL} @max-[1280px]:block @max-[1280px]:p-0`}>
           <OrderDateTimeline order={order as any} />
           <SourceChip attribution={order.attribution} />
         </td>
-        <td data-label="Total" className={`px-4 py-3 align-top text-sm font-medium ${M_LABEL} max-lg:block max-lg:p-0`}>
+        <td data-label="Total" className={`px-4 py-3 align-top text-sm font-medium ${M_LABEL} @max-[1280px]:block @max-[1280px]:p-0`}>
           {showPriceBreakdown ? (
             <div
               className="flex flex-col leading-tight"
@@ -1973,7 +1973,7 @@ function OrderRow({
             formatINR(order.total_amount || 0)
           )}
         </td>
-        <td data-label="Payment" className={`px-4 py-3 align-top text-sm ${M_LABEL} max-lg:col-span-2 max-lg:block max-lg:p-0`}>
+        <td data-label="Payment" className={`px-4 py-3 align-top text-sm ${M_LABEL} @max-[1280px]:col-span-2 @max-[1280px]:block @max-[1280px]:p-0`}>
           <span
             className={`rounded-full px-2 py-0.5 text-xs font-medium ${
               order.payment_method === 'cod'
@@ -2121,7 +2121,7 @@ function OrderRow({
             </div>
           )}
         </td>
-        <td data-label="Status" className={`px-4 py-3 align-top text-sm ${M_LABEL} max-lg:block max-lg:p-0`}>
+        <td data-label="Status" className={`px-4 py-3 align-top text-sm ${M_LABEL} @max-[1280px]:block @max-[1280px]:p-0`}>
           {/* An online order stuck at "pending" almost always means the
               Razorpay popup was closed/abandoned before payment finished —
               that's a different situation from a COD order sitting
@@ -2141,7 +2141,7 @@ function OrderRow({
           <select
             value={order.status}
             onChange={(e) => onChangeStatus(order.id, e.target.value)}
-            className={`rounded border-2 px-2 py-1 text-sm max-lg:w-full max-lg:py-2 ${
+            className={`rounded border-2 px-2 py-1 text-sm @max-[1280px]:w-full @max-[1280px]:py-2 ${
               STATUS_BORDER_COLOR[order.status]?.replace('border-l-', 'border-') || 'border-input'
             }`}
           >
@@ -2155,7 +2155,7 @@ function OrderRow({
             </div>
           )}
         </td>
-        <td data-label="Shipping" className={`px-4 py-3 align-top text-sm ${M_LABEL} max-lg:block max-lg:p-0`}>
+        <td data-label="Shipping" className={`px-4 py-3 align-top text-sm ${M_LABEL} @max-[1280px]:block @max-[1280px]:p-0`}>
           {order.tracking_number || (order._shipments?.length ?? 0) > 0 ? (
             <div className="flex flex-col items-start gap-1.5">
               {(order._shipments?.length ?? 0) > 0 ? (
@@ -2209,10 +2209,10 @@ function OrderRow({
             </Button>
           )}
         </td>
-        <td className={`px-4 py-3 align-top text-sm max-lg:col-span-2 max-lg:block max-lg:p-0`}>
-          <div className="flex flex-col items-start gap-1.5 max-lg:flex-row max-lg:items-stretch max-lg:gap-2">
-            <Button size="sm" className="max-lg:h-10 max-lg:flex-1" onClick={() => setOpen((v) => !v)}>{open ? 'Hide' : 'View'}</Button>
-            <Button size="sm" variant="outline" className="gap-1 max-lg:h-10 max-lg:flex-1" asChild>
+        <td className={`px-4 py-3 align-top text-sm @max-[1280px]:col-span-2 @max-[1280px]:block @max-[1280px]:p-0`}>
+          <div className="flex flex-col items-start gap-1.5 @max-[1280px]:flex-row @max-[1280px]:items-stretch @max-[1280px]:gap-2">
+            <Button size="sm" className="@max-[1280px]:h-10 @max-[1280px]:flex-1" onClick={() => setOpen((v) => !v)}>{open ? 'Hide' : 'View'}</Button>
+            <Button size="sm" variant="outline" className="gap-1 @max-[1280px]:h-10 @max-[1280px]:flex-1" asChild>
               <a href={storeApi(order.id, `/invoice/${order.id}`)} download>
                 <Download className="h-3.5 w-3.5" /> Invoice
               </a>
@@ -2221,8 +2221,8 @@ function OrderRow({
         </td>
       </tr>
       {open && (
-        <tr className="bg-muted/20 max-lg:mb-3 max-lg:block max-lg:rounded-b-lg max-lg:border max-lg:border-t-0">
-          <td colSpan={10} className="px-4 py-3 max-lg:block max-lg:px-3">
+        <tr className="bg-muted/20 @max-[1280px]:col-span-full @max-[1280px]:mb-3 @max-[1280px]:block @max-[1280px]:rounded-b-lg @max-[1280px]:border @max-[1280px]:border-t-0">
+          <td colSpan={10} className="px-4 py-3 @max-[1280px]:block @max-[1280px]:px-3">
             <TrafficSourceBar attribution={order.attribution} />
             {/* Price breakdown sits on the left; Items fills the empty space
                 to its right instead of being pushed below as an under-used
