@@ -1,7 +1,7 @@
 'use client';
 
 import { rememberOrder, siteOf, storeApi, storeOf, type StoreInfo } from '@/lib/store-context';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Loader2, Truck, Search, X, Copy, Check, Trash2, ExternalLink, Wallet, Download, CheckCircle2, XCircle, MessageCircle, Smartphone, Monitor, Tablet } from 'lucide-react';
@@ -329,8 +329,14 @@ function TrafficSourceBar({ attribution }: { attribution?: OrderAttributionData 
   );
 }
 
+// Page badalkar wapas aane par purane orders turant dikhen (naye peeche se aate rahein).
+// Sirf browser ki memory me, kahin save nahi hota; reload par saaf.
+let ORDERS_CACHE: Record<string, Order[]> = {};
+const sortNewest = (list: Order[]) => list.sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)));
+
 export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connected: boolean })[] }) {
-  const [allOrders, setOrders] = useState<Order[]>([]);
+  const byStore = useRef<Record<string, Order[]>>({ ...ORDERS_CACHE });
+  const [allOrders, setOrders] = useState<Order[]>(() => sortNewest(Object.values(ORDERS_CACHE).flat()));
   const [loading, setLoading] = useState(false);
   const [storeFilter, setStoreFilter] = useState('all');
   const [problems, setProblems] = useState<string[]>([]);
@@ -339,29 +345,30 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
     [allOrders, storeFilter]
   );
 
-  // Har store alag call: ek fail ho to baaki ke orders phir bhi dikhen
+  // Har store alag call, aur jo store pehle jawab de uske orders pehle dikh jayein
+  // (ek slow store baaki ko nahi rokta). Fail hone par us store ke purane orders dikhte rehte hain.
   const load = async () => {
     setLoading(true);
     const failed: string[] = [];
-    const lists = await Promise.all(
+    await Promise.all(
       stores.map(async (store) => {
         if (!store.connected) {
           failed.push(`${store.name}: abhi connect nahi hai (Vercel env baaki)`);
-          return [];
+          return;
         }
         try {
           const res = await fetch(`/api/store/${store.id}/admin/orders`, { cache: 'no-store' });
           const body = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(body.error || `${store.name}: orders load nahi hue (${res.status})`);
           for (const o of body.orders as Order[]) rememberOrder(o.id, store);
-          return body.orders as Order[];
+          byStore.current[store.id] = body.orders as Order[];
+          ORDERS_CACHE = { ...byStore.current };
+          setOrders(sortNewest(Object.values(byStore.current).flat()));
         } catch (err) {
           failed.push(err instanceof Error ? err.message : `${store.name}: orders load nahi hue`);
-          return [];
         }
       })
     );
-    setOrders(lists.flat().sort((x, y) => String(y.created_at).localeCompare(String(x.created_at))));
     setProblems(failed);
     setLoading(false);
   };

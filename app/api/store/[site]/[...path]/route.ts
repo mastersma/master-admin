@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { toMirrorRow } from "@/lib/orders";
 import { adminCookie, adminSecret, adminSecretName, fetchStore, storeApiUrlName, storeBaseUrl, withStoreImages } from "@/lib/store-server";
 import { createClient } from "@/lib/supabase/server";
@@ -35,15 +36,13 @@ async function forward(request: Request, ctx: { params: Promise<{ site: string; 
     return fail("Galat origin.", 403);
   }
 
+  // Admin check aur store ki detail ek saath (pehle ek ke baad ek hoti thi)
   const supabase = await createClient();
-  const { data: isAdmin } = await supabase.rpc("is_admin");
+  const [{ data: isAdmin }, { data: site, error }] = await Promise.all([
+    supabase.rpc("is_admin"),
+    supabase.from("sites").select("id, name, domain, orders_start_at").eq("id", siteId).maybeSingle(),
+  ]);
   if (!isAdmin) return fail("Login dobara kijiye.", 401);
-
-  const { data: site, error } = await supabase
-    .from("sites")
-    .select("id, name, domain, orders_start_at")
-    .eq("id", siteId)
-    .maybeSingle();
   if (error) return fail(error.message, 500);
   if (!site) return fail("Store nahi mila.", 404);
 
@@ -89,15 +88,17 @@ async function forward(request: Request, ctx: { params: Promise<{ site: string; 
     // Sirf orders_start_at ke baad ke orders
     const from = Date.parse(site.orders_start_at);
     const orders = (body.orders as Record<string, unknown>[]).filter((o) => Date.parse(String(o.created_at)) >= from);
-    // Dashboard ki ginti ke liye Master me copy. Fail ho to bhi list dikhe.
-    try {
-      if (orders.length) {
-        await masterService()
-          .from("orders_mirror")
-          .upsert(orders.map((o) => toMirrorRow(siteId, o)), { onConflict: "site_id,store_order_id" });
-      }
-    } catch (e) {
-      console.error("orders_mirror save nahi hua", e);
+    // Dashboard ki ginti ke liye Master me copy. Jawab bhejne ke BAAD hoti hai, taaki list jaldi dikhe.
+    if (orders.length) {
+      after(async () => {
+        try {
+          await masterService()
+            .from("orders_mirror")
+            .upsert(orders.map((o) => toMirrorRow(siteId, o)), { onConflict: "site_id,store_order_id" });
+        } catch (e) {
+          console.error("orders_mirror save nahi hua", e);
+        }
+      });
     }
     return Response.json({ orders: withStoreImages(orders, String(site.domain)) });
   }

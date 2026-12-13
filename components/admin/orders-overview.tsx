@@ -383,7 +383,8 @@ export default function OrdersOverview({
             const st = stores.find((x) => x.id === site);
             const style = STORE_STYLE[site] ?? FALLBACK_STYLE;
             const first = o.items[0]?.product_name ?? 'Product';
-            const more = o.items.length > 1 ? ` +${o.items.length - 1}` : '';
+            const more = o.items.length > 1 ? ` +${o.items.length - 1} aur` : '';
+            const img: string | undefined = o.items.find((it: any) => it?.image_url)?.image_url;
             const pay =
               o.payment_method === 'cod'
                 ? { label: 'COD', cls: 'bg-amber-100 text-amber-900', sub: 'delivery par paisa' }
@@ -408,17 +409,41 @@ export default function OrdersOverview({
                   </p>
                 </div>
 
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{o.customer_name || 'Customer'}</p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {first}
-                    {more}
-                  </p>
-                  {channel && (
-                    <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${sourceTone(o.attribution?.last?.medium)}`}>
-                      Aaya: {channel}
-                    </span>
-                  )}
+                <div className="flex min-w-0 items-start gap-3">
+                  <div className="relative h-14 w-12 shrink-0">
+                    {img ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={img}
+                        alt={first}
+                        loading="lazy"
+                        decoding="async"
+                        className="h-14 w-12 rounded-md border border-border/60 bg-muted object-cover"
+                        onError={(e) => {
+                          (e.currentTarget as HTMLImageElement).style.visibility = 'hidden';
+                        }}
+                      />
+                    ) : (
+                      <div className="h-14 w-12 rounded-md border border-border/60 bg-muted" />
+                    )}
+                    {o.items.length > 1 && (
+                      <span className="absolute -right-1 -top-1 rounded-full bg-primary px-1.5 text-[10px] font-semibold leading-4 text-primary-foreground">
+                        {o.items.length}
+                      </span>
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{o.customer_name || 'Customer'}</p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {first}
+                      {more}
+                    </p>
+                    {channel && (
+                      <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${sourceTone(o.attribution?.last?.medium)}`}>
+                        Aaya: {channel}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 <div>
