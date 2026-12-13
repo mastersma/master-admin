@@ -1,5 +1,5 @@
 import { toMirrorRow } from "@/lib/orders";
-import { adminCookie, adminSecret, adminSecretName } from "@/lib/store-server";
+import { adminCookie, adminSecret, adminSecretName, storeApiUrlName, storeBaseUrl } from "@/lib/store-server";
 import { createClient } from "@/lib/supabase/server";
 import { masterService } from "@/lib/supabase/service";
 
@@ -49,8 +49,8 @@ async function forward(request: Request, ctx: { params: Promise<{ site: string; 
 
   const secret = adminSecret(siteId);
   if (!secret) return fail(`${site.name}: Vercel me ${adminSecretName(siteId)} set nahi hai.`, 503);
-  const base = String(site.domain).replace(/\/+$/, "");
-  if (!base.startsWith("https://")) return fail(`${site.name}: domain https:// se shuru hona chahiye.`, 500);
+  const base = storeBaseUrl(siteId, String(site.domain));
+  if (!base.startsWith("https://")) return fail(`${site.name}: store ka address https:// se shuru hona chahiye.`, 500);
 
   const isList = route === "admin/orders" && method === "GET";
   if (isList && !site.orders_start_at) return fail(`${site.name}: orders_start_at set nahi hai.`, 409);
@@ -77,6 +77,11 @@ async function forward(request: Request, ctx: { params: Promise<{ site: string; 
   }
   if (res.status === 401 && route.startsWith("admin/")) {
     return fail(`${site.name}: store ne ${adminSecretName(siteId)} reject kar diya.`, 502);
+  }
+
+  // Store khud 403 JSON me deta hai; HTML wala 403 aage lagi firewall ka hota hai
+  if (res.status === 403 && !res.headers.get("content-type")?.includes("json")) {
+    return fail(`${site.name}: firewall ne request rok di (403). Vercel me ${storeApiUrlName(siteId)} set kijiye.`, 502);
   }
 
   if (isList && res.ok) {

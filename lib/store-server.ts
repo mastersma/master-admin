@@ -11,6 +11,16 @@ export function adminSecret(siteId: string) {
   return STORE_ENV_PREFIX[siteId] ? process.env[adminSecretName(siteId)] : undefined;
 }
 
+// Optional: store ka *.vercel.app address, jab domain ke aage ka Cloudflare
+// server-se-server request rok de. Customer links phir bhi domain wale hi rahte hain.
+export function storeApiUrlName(siteId: string) {
+  return `${STORE_ENV_PREFIX[siteId] ?? siteId.toUpperCase()}_API_URL`;
+}
+
+export function storeBaseUrl(siteId: string, domain: string) {
+  return (process.env[storeApiUrlName(siteId)]?.trim() || domain).replace(/\/+$/, "");
+}
+
 // Store ke lib/admin-auth.ts jaisa token, sirf 2 minute ke liye
 export function adminCookie(secret: string) {
   const now = Math.floor(Date.now() / 1000);
