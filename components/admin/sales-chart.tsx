@@ -11,8 +11,12 @@ type ChartOrder = {
   id: string;
   total_amount: number;
   status: string;
+  payment_method?: string;
   created_at?: string;
 };
+
+type Bucket = { count: number; value: number };
+const emptyBucket = (): Bucket => ({ count: 0, value: 0 });
 
 type Metric = 'sale' | 'orders';
 type Range = 7 | 14 | 30;
@@ -32,6 +36,20 @@ function dayKey(d: Date) {
 
 function startOfDay(d: Date) {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+// Axis ke liye "gol" numbers (1, 2, 5, 10, 20, 50 ...)
+function niceStep(raw: number) {
+  const pow = Math.pow(10, Math.floor(Math.log10(Math.max(raw, 1e-9))));
+  const f = raw / pow;
+  const m = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
+  return m * pow;
+}
+
+function axisMoney(n: number) {
+  if (n >= 100000) return `₹${+(n / 100000).toFixed(1)}L`;
+  if (n >= 1000) return `₹${+(n / 1000).toFixed(1)}k`;
+  return `₹${n}`;
 }
 
 function pctLabel(n: number) {
@@ -58,6 +76,9 @@ export default function SalesChart({ orders }: { orders: ChartOrder[] }) {
         value: {} as Record<string, number>,
         totalCount: 0,
         totalValue: 0,
+        cod: emptyBucket(),
+        prepaid: emptyBucket(),
+        partial: emptyBucket(),
       };
     });
     const byKey = new Map(list.map((d) => [d.key, d]));
@@ -73,6 +94,9 @@ export default function SalesChart({ orders }: { orders: ChartOrder[] }) {
       day.value[store] = (day.value[store] ?? 0) + v;
       day.totalCount += 1;
       day.totalValue += v;
+      const pay = o.payment_method === 'cod' ? day.cod : o.payment_method === 'partial' ? day.partial : day.prepaid;
+      pay.count += 1;
+      pay.value += v;
     }
 
     return {
@@ -89,7 +113,11 @@ export default function SalesChart({ orders }: { orders: ChartOrder[] }) {
   const shown = days.slice(30 - range);
   const pick = (d: (typeof days)[number], store: string) => (metric === 'sale' ? d.value[store] : d.count[store]) ?? 0;
   const dayTotal = (d: (typeof days)[number]) => (metric === 'sale' ? d.totalValue : d.totalCount);
-  const max = Math.max(1, ...shown.map(dayTotal));
+  const rawMax = Math.max(1, ...shown.map(dayTotal));
+  const step = metric === 'orders' ? Math.max(1, Math.ceil(niceStep(rawMax / 4))) : niceStep(rawMax / 4);
+  const ticks = Array.from({ length: Math.ceil(rawMax / step) + 1 }, (_, i) => i * step);
+  const max = ticks[ticks.length - 1];
+  const axisFmt = (n: number) => (metric === 'sale' ? axisMoney(n) : `${n}`);
   const fmt = (n: number) => (metric === 'sale' ? formatINR(n) : `${n}`);
 
   const headline = metric === 'sale' ? formatINR(today.totalValue) : `${today.totalCount} orders`;
@@ -155,85 +183,129 @@ export default function SalesChart({ orders }: { orders: ChartOrder[] }) {
         </div>
       </div>
 
-      {/* Bars */}
-      <div className="mt-6 flex gap-1 border-b border-border/80 sm:gap-1.5" style={{ height: BAR_AREA + 20 }}>
-        {shown.map((d, i) => {
-          const isToday = d === today;
-          const total = dayTotal(d);
-          const h = total > 0 ? Math.max(6, (total / max) * BAR_AREA) : 0;
-          const segs = stack.filter((s) => pick(d, s) > 0);
-          return (
-            <div
-              key={d.key}
-              className="relative flex min-w-0 flex-1 flex-col justify-end"
-              onMouseEnter={() => setActive(i)}
-              onMouseLeave={() => setActive(null)}
-              onClick={() => setActive(active === i ? null : i)}
-            >
-              {isToday && total > 0 && (
-                <span className="mb-1 text-center text-[11px] text-muted-foreground">
-                  {metric === 'sale' ? formatINR(total) : total}
-                </span>
-              )}
-              <div
-                className={`flex flex-col-reverse overflow-hidden rounded-t-lg ${isToday ? 'ring-2 ring-foreground' : ''}`}
-                style={{ height: h }}
-              >
-                {segs.map((s) => (
-                  <div
-                    key={s}
-                    style={{
-                      height: `${(pick(d, s) / total) * 100}%`,
-                      backgroundColor: colorOf(s),
-                    }}
-                  />
-                ))}
-              </div>
-
-              {active === i && (
-                <div
-                  className={`pointer-events-none absolute bottom-full z-10 mb-2 w-44 rounded-lg border border-border bg-popover p-2 text-xs shadow-lg ${
-                    i > shown.length / 2 ? 'right-0' : 'left-0'
-                  }`}
-                >
-                  <p className="font-semibold">
-                    {d.date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
-                    {isToday ? ' (Aaj)' : ''}: {fmt(total)}
-                  </p>
-                  {total === 0 && <p className="text-muted-foreground">Koi order nahi</p>}
-                  {stack
-                    .filter((s) => pick(d, s) > 0)
-                    .map((s) => (
-                      <p key={s} className="mt-0.5 flex items-center justify-between gap-2">
-                        <span className="flex items-center gap-1.5">
-                          <span className="inline-block h-2 w-2 rounded-sm" style={{ backgroundColor: colorOf(s) }} />
-                          {STORES.find((x) => x.id === s)?.name ?? s}
-                        </span>
-                        <span>{fmt(pick(d, s))}</span>
-                      </p>
-                    ))}
-                </div>
-              )}
+      {/* Chart: left me price / orders ka meter (scale), beech me bars */}
+      <div className="relative mt-6 pl-12">
+        {/* Y axis meter */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0" style={{ height: BAR_AREA + 20 }} aria-hidden>
+          {ticks.map((t) => (
+            <div key={t} className="absolute inset-x-0" style={{ bottom: (t / max) * BAR_AREA }}>
+              <span className="absolute left-0 w-10 -translate-y-1/2 text-right text-[11px] text-muted-foreground">
+                {axisFmt(t)}
+              </span>
+              {t > 0 && <div className="ml-12 border-t border-dashed border-border/70" />}
             </div>
-          );
-        })}
-      </div>
+          ))}
+        </div>
 
-      {/* X axis labels */}
-      <div className="mt-2 flex gap-1 sm:gap-1.5">
-        {shown.map((d, i) => {
-          const isToday = d === today;
-          const show = isToday || ((shown.length - 1 - i) % labelEvery === 0 && shown.length - 1 - i >= 2);
-          return (
-            <span key={d.key} className="relative h-4 min-w-0 flex-1 text-[11px] text-muted-foreground">
-              {show && (
-                <span className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap">
-                  {isToday ? 'Aaj' : d.date.getDate()}
-                </span>
-              )}
-            </span>
-          );
-        })}
+        {/* Bars */}
+        <div className="relative flex gap-1 border-b border-border/80 sm:gap-1.5" style={{ height: BAR_AREA + 20 }}>
+          {shown.map((d, i) => {
+            const isToday = d === today;
+            const total = dayTotal(d);
+            const h = total > 0 ? Math.max(6, (total / max) * BAR_AREA) : 0;
+            const segs = stack.filter((s) => pick(d, s) > 0);
+            const pays: { label: string; b: Bucket; color: string }[] = [
+              { label: 'COD', b: d.cod, color: 'text-amber-800' },
+              { label: 'Prepaid', b: d.prepaid, color: 'text-green-800' },
+              { label: 'Partial', b: d.partial, color: 'text-violet-800' },
+            ];
+            return (
+              <div
+                key={d.key}
+                className="relative flex min-w-0 flex-1 flex-col justify-end"
+                onMouseEnter={() => setActive(i)}
+                onMouseLeave={() => setActive(null)}
+                onClick={() => setActive(active === i ? null : i)}
+              >
+                {isToday && total > 0 && (
+                  <span className="mb-1 text-center text-[11px] text-muted-foreground">
+                    {metric === 'sale' ? formatINR(total) : total}
+                  </span>
+                )}
+                <div
+                  className={`relative z-[1] flex flex-col-reverse overflow-hidden rounded-t-lg ${isToday ? 'ring-2 ring-foreground' : ''}`}
+                  style={{ height: h }}
+                >
+                  {segs.map((s) => (
+                    <div
+                      key={s}
+                      style={{
+                        height: `${(pick(d, s) / total) * 100}%`,
+                        backgroundColor: colorOf(s),
+                      }}
+                    />
+                  ))}
+                </div>
+
+                {active === i && (
+                  <div
+                    className={`pointer-events-none absolute top-0 z-20 w-60 rounded-lg border border-border bg-popover p-2.5 text-xs shadow-lg ${
+                      i > shown.length / 2 ? 'right-full mr-1' : 'left-full ml-1'
+                    }`}
+                  >
+                    <p className="font-semibold">
+                      {d.date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                      {isToday ? ' (Aaj)' : ''}
+                    </p>
+                    {d.totalCount === 0 ? (
+                      <p className="mt-1 text-muted-foreground">Koi order nahi</p>
+                    ) : (
+                      <>
+                        <p className="mt-0.5 text-sm font-bold">
+                          {formatINR(d.totalValue)} <span className="text-xs font-medium text-muted-foreground">· {d.totalCount} orders</span>
+                        </p>
+
+                        <p className="mt-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Store</p>
+                        {stack
+                          .filter((s) => (d.count[s] ?? 0) > 0)
+                          .map((s) => (
+                            <p key={s} className="mt-0.5 flex items-center justify-between gap-2">
+                              <span className="flex items-center gap-1.5">
+                                <span className="inline-block h-2 w-2 rounded-sm" style={{ backgroundColor: colorOf(s) }} />
+                                {STORES.find((x) => x.id === s)?.name ?? s}
+                              </span>
+                              <span>
+                                {d.count[s]} · {formatINR(d.value[s] ?? 0)}
+                              </span>
+                            </p>
+                          ))}
+
+                        <p className="mt-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Payment</p>
+                        {pays
+                          .filter((p) => p.b.count > 0)
+                          .map((p) => (
+                            <p key={p.label} className="mt-0.5 flex items-center justify-between gap-2">
+                              <span className={`font-medium ${p.color}`}>{p.label}</span>
+                              <span>
+                                {p.b.count} · {formatINR(p.b.value)}
+                              </span>
+                            </p>
+                          ))}
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* X axis labels */}
+        <div className="mt-2 flex gap-1 sm:gap-1.5">
+          {shown.map((d, i) => {
+            const isToday = d === today;
+            const show = isToday || ((shown.length - 1 - i) % labelEvery === 0 && shown.length - 1 - i >= 2);
+            return (
+              <span key={d.key} className="relative h-4 min-w-0 flex-1 text-[11px] text-muted-foreground">
+                {show && (
+                  <span className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap">
+                    {isToday ? 'Aaj' : d.date.getDate()}
+                  </span>
+                )}
+              </span>
+            );
+          })}
+        </div>
       </div>
 
       {/* Legend */}
