@@ -1,5 +1,5 @@
 import { toMirrorRow } from "@/lib/orders";
-import { adminCookie, adminSecret, adminSecretName, fetchStore, storeApiUrlName, storeBaseUrl } from "@/lib/store-server";
+import { adminCookie, adminSecret, adminSecretName, fetchStore, storeApiUrlName, storeBaseUrl, withStoreImages } from "@/lib/store-server";
 import { createClient } from "@/lib/supabase/server";
 import { masterService } from "@/lib/supabase/service";
 
@@ -99,7 +99,7 @@ async function forward(request: Request, ctx: { params: Promise<{ site: string; 
     } catch (e) {
       console.error("orders_mirror save nahi hua", e);
     }
-    return Response.json({ orders });
+    return Response.json({ orders: withStoreImages(orders, String(site.domain)) });
   }
 
   const out = new Headers({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
