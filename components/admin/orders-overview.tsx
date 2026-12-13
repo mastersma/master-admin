@@ -223,7 +223,7 @@ export default function OrdersOverview({
           o.items.some((it: any) => (it.product_name ?? '').toLowerCase().includes(q))
         );
       })
-      .sort((a, b) => a.s.rank - b.s.rank || String(b.o.created_at).localeCompare(String(a.o.created_at)));
+      .sort((a, b) => Date.parse(b.o.created_at ?? '') - Date.parse(a.o.created_at ?? ''));
   }, [withStep, stepFilter, paymentFilter, searchQuery]);
 
   const chipBase = 'rounded-full border px-3 py-1.5 text-xs font-medium transition';
