@@ -1,0 +1,462 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import { Search, X, Loader2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { formatINR } from '@/lib/format';
+import { siteOf } from '@/lib/store-context';
+
+// Orders ka saral view: 1) kis store se order aaya, 2) aaj kya karna hai,
+// 3) order list jisme har order ka "abhi kahan hai" aur "agla kaam" saaf dikhe.
+// Ye sirf dikhata hai. Asli kaam (shipment, COD confirm, supplier order) purane
+// panel ke wahi functions se hota hai, isliye store par koi naya risk nahi.
+
+export type OverviewOrder = {
+  id: string;
+  items: any[];
+  total_amount: number;
+  status: string;
+  payment_method?: string;
+  cod_confirmed_at?: string | null;
+  tracking_number?: string | null;
+  advance_paid_at?: string | null;
+  razorpay_payment_id?: string | null;
+  customer_name?: string;
+  customer_phone?: string;
+  customer_email?: string;
+  created_at?: string;
+  supplier_order?: unknown;
+  attribution?: { last?: { channel?: string; medium?: string } } | null;
+};
+
+export type StepKey = 'cod' | 'supplier' | 'ship' | 'transit' | 'payment' | 'done' | 'closed';
+
+type Tone = 'amber' | 'red' | 'blue' | 'green' | 'slate';
+
+export type Step = {
+  key: StepKey;
+  chip: string;
+  tone: Tone;
+  action: string | null;
+  late: boolean;
+  rank: number;
+};
+
+const DAY = 86_400_000;
+
+function daysSince(iso?: string) {
+  if (!iso) return 0;
+  const t = Date.parse(iso);
+  return Number.isFinite(t) ? Math.floor((Date.now() - t) / DAY) : 0;
+}
+
+export function ago(iso?: string): string {
+  if (!iso) return '';
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return '';
+  const mins = Math.max(0, Math.floor((Date.now() - t) / 60_000));
+  if (mins < 60) return `${mins} min pehle`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs} ghante pehle`;
+  return `${Math.floor(hrs / 24)} din pehle`;
+}
+
+// Order ab kis step par hai aur agla kaam kya hai.
+export function getStep(o: OverviewOrder): Step {
+  const site = siteOf(o.id);
+  const waitDays = daysSince(o.created_at);
+
+  if (o.status === 'cancelled' || o.status === 'failed') {
+    return { key: 'closed', chip: o.status === 'cancelled' ? 'Cancel ho gaya' : 'Fail ho gaya', tone: 'slate', action: null, late: false, rank: 7 };
+  }
+  if (o.status === 'delivered') {
+    return { key: 'done', chip: 'Deliver ho gaya', tone: 'green', action: null, late: false, rank: 6 };
+  }
+  if (o.status === 'shipped' || o.tracking_number) {
+    return { key: 'transit', chip: 'Raste me', tone: 'blue', action: 'Tracking dekhein', late: false, rank: 5 };
+  }
+
+  const isCod = o.payment_method === 'cod';
+  const isPartial = o.payment_method === 'partial';
+  const online = !isCod && !isPartial;
+
+  // Online order jisme paisa abhi nahi aaya
+  if (online && o.status === 'pending' && !o.razorpay_payment_id) {
+    return { key: 'payment', chip: 'Online payment baaki', tone: 'slate', action: 'Dekhein', late: false, rank: 4 };
+  }
+  if (isPartial && !o.advance_paid_at) {
+    return { key: 'payment', chip: 'Advance payment baaki', tone: 'slate', action: 'Dekhein', late: false, rank: 4 };
+  }
+  if (isCod && !o.cod_confirmed_at) {
+    return { key: 'cod', chip: 'COD confirm baaki', tone: 'amber', action: 'COD confirm karein', late: false, rank: 1 };
+  }
+  if (site !== 'aruhi' && !o.supplier_order) {
+    return { key: 'supplier', chip: 'Supplier order baaki', tone: 'amber', action: 'Supplier order likhein', late: false, rank: 2 };
+  }
+  const late = waitDays >= 2;
+  return {
+    key: 'ship',
+    chip: late ? `Ship baaki, ${waitDays} din se wait` : 'Ship baaki',
+    tone: late ? 'red' : 'amber',
+    action: 'Create Shipment',
+    late,
+    rank: late ? 0 : 3,
+  };
+}
+
+const TONE_CLASS: Record<Tone, string> = {
+  amber: 'bg-amber-100 text-amber-900',
+  red: 'bg-red-100 text-red-800',
+  blue: 'bg-sky-100 text-sky-800',
+  green: 'bg-green-100 text-green-800',
+  slate: 'bg-slate-200 text-slate-800',
+};
+
+const ROW_BORDER: Record<Tone, string> = {
+  amber: 'border-l-amber-400',
+  red: 'border-l-red-500',
+  blue: 'border-l-sky-500',
+  green: 'border-l-green-600',
+  slate: 'border-l-slate-300',
+};
+
+// Har store ka apna rang, taaki ek nazar me pata chale
+const STORE_STYLE: Record<string, { tag: string; card: string }> = {
+  suti: { tag: 'bg-blue-600 text-white', card: 'border-blue-300 bg-blue-50' },
+  misha: { tag: 'bg-orange-600 text-white', card: 'border-orange-300 bg-orange-50' },
+  aruhi: { tag: 'bg-teal-700 text-white', card: 'border-teal-300 bg-teal-50' },
+};
+const FALLBACK_STYLE = { tag: 'bg-slate-600 text-white', card: 'border-border bg-card' };
+
+function sourceTone(medium?: string) {
+  switch (medium) {
+    case 'cpc':
+    case 'paid_social':
+      return 'bg-amber-100 text-amber-800';
+    case 'organic':
+      return 'bg-green-100 text-green-800';
+    case 'ai':
+      return 'bg-violet-100 text-violet-800';
+    case 'social':
+      return 'bg-sky-100 text-sky-800';
+    case 'email':
+      return 'bg-teal-100 text-teal-800';
+    default:
+      return 'bg-slate-200 text-slate-800';
+  }
+}
+
+function isToday(iso?: string) {
+  if (!iso) return false;
+  const d = new Date(iso);
+  const n = new Date();
+  return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
+}
+
+const STEP_CARDS: { key: StepKey; title: string; hint: string }[] = [
+  { key: 'cod', title: 'COD confirm karein', hint: 'Customer se haan lein' },
+  { key: 'supplier', title: 'Supplier ko order dein', hint: 'Abhi order nahi kiya' },
+  { key: 'ship', title: 'Ship karein', hint: 'Supplier order ho gaya' },
+  { key: 'transit', title: 'Raaste me', hint: 'Tracking dekhein' },
+];
+
+const PAGE = 40;
+
+type StoreLite = { id: string; name: string; connected: boolean };
+
+export default function OrdersOverview({
+  stores,
+  allOrders,
+  orders,
+  loading,
+  storeFilter,
+  setStoreFilter,
+  paymentFilter,
+  setPaymentFilter,
+  searchQuery,
+  setSearchQuery,
+  onShip,
+  onDetails,
+  onShowFull,
+  shippingId,
+}: {
+  stores: StoreLite[];
+  allOrders: OverviewOrder[];
+  orders: OverviewOrder[];
+  loading: boolean;
+  storeFilter: string;
+  setStoreFilter: (v: string) => void;
+  paymentFilter: string;
+  setPaymentFilter: (v: string) => void;
+  searchQuery: string;
+  setSearchQuery: (v: string) => void;
+  onShip: (id: string) => void;
+  onDetails: (id: string) => void;
+  onShowFull: () => void;
+  shippingId: string | null;
+}) {
+  const [stepFilter, setStepFilter] = useState<StepKey | 'all'>('all');
+  const [limit, setLimit] = useState(PAGE);
+
+  const withStep = useMemo(() => orders.map((o) => ({ o, s: getStep(o) })), [orders]);
+
+  const counts = useMemo(() => {
+    const c: Record<StepKey, number> = { cod: 0, supplier: 0, ship: 0, transit: 0, payment: 0, done: 0, closed: 0 };
+    for (const { s } of withStep) c[s.key] += 1;
+    return c;
+  }, [withStep]);
+  const lateCount = withStep.filter(({ s }) => s.late).length;
+
+  const rows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return withStep
+      .filter(({ o, s }) => {
+        if (stepFilter !== 'all' && s.key !== stepFilter) return false;
+        if (paymentFilter === 'cod' && o.payment_method !== 'cod') return false;
+        if (paymentFilter === 'online' && (o.payment_method === 'cod' || o.payment_method === 'partial')) return false;
+        if (!q) return true;
+        return (
+          o.id.toLowerCase().includes(q) ||
+          (o.customer_name ?? '').toLowerCase().includes(q) ||
+          (o.customer_phone ?? '').toLowerCase().includes(q) ||
+          o.items.some((it: any) => (it.product_name ?? '').toLowerCase().includes(q))
+        );
+      })
+      .sort((a, b) => a.s.rank - b.s.rank || String(b.o.created_at).localeCompare(String(a.o.created_at)));
+  }, [withStep, stepFilter, paymentFilter, searchQuery]);
+
+  const chipBase = 'rounded-full border px-3 py-1.5 text-xs font-medium transition';
+  const chipOn = 'border-primary bg-primary text-primary-foreground';
+  const chipOff = 'border-border bg-card text-foreground hover:bg-muted';
+
+  return (
+    <div className="grid gap-6">
+      {/* 1. Kis store se order aaya */}
+      <section className="grid gap-2">
+        <h2 className="text-sm font-semibold">1. Kis store se order aaya</h2>
+        <div className="grid grid-cols-1 gap-3 @min-[560px]:grid-cols-3">
+          {stores.map((st) => {
+            const mine = allOrders.filter((o) => siteOf(o.id) === st.id);
+            const today = mine.filter((o) => isToday(o.created_at)).length;
+            const value = mine.reduce((sum, o) => sum + (o.total_amount || 0), 0);
+            const style = STORE_STYLE[st.id] ?? FALLBACK_STYLE;
+            const active = storeFilter === st.id;
+            return (
+              <button
+                key={st.id}
+                type="button"
+                onClick={() => {
+                  setStoreFilter(active ? 'all' : st.id);
+                  setLimit(PAGE);
+                }}
+                aria-pressed={active}
+                className={`rounded-xl border p-4 text-left transition ${style.card} ${active ? 'ring-2 ring-primary' : 'hover:brightness-[0.98]'}`}
+              >
+                <p className="text-sm font-semibold">{st.name}</p>
+                {st.connected ? (
+                  <>
+                    <p className="mt-1 text-xl font-bold">{today} naye aaj</p>
+                    <p className="text-xs text-muted-foreground">
+                      {mine.length} orders · {formatINR(value)}
+                    </p>
+                  </>
+                ) : (
+                  <p className="mt-2 text-sm text-amber-800">Connect baaki (Vercel env)</p>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 2. Aaj kya karna hai */}
+      <section className="grid gap-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-sm font-semibold">2. Aaj kya karna hai</h2>
+          {lateCount > 0 && (
+            <p className="text-xs font-medium text-red-700">{lateCount} order me der ho rahi hai (2+ din)</p>
+          )}
+        </div>
+        <div className="grid grid-cols-2 gap-3 @min-[760px]:grid-cols-4">
+          {STEP_CARDS.map((c) => {
+            const active = stepFilter === c.key;
+            return (
+              <button
+                key={c.key}
+                type="button"
+                onClick={() => {
+                  setStepFilter(active ? 'all' : c.key);
+                  setLimit(PAGE);
+                }}
+                aria-pressed={active}
+                className={`rounded-xl border bg-card p-3 text-left transition sm:p-4 ${
+                  active ? 'border-primary ring-1 ring-primary' : 'border-border/60 hover:bg-muted/50'
+                }`}
+              >
+                <p className="text-xs font-medium">{c.title}</p>
+                <p className="mt-1 text-2xl font-bold">{counts[c.key]}</p>
+                <p className="text-xs text-muted-foreground">{c.hint}</p>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Search + filters */}
+      <section className="grid gap-3">
+        <div className="relative w-full sm:max-w-sm">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Order ID, naam ya product dhoondein"
+            className="pl-9 pr-8"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="Search saaf karein"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className={`${chipBase} ${stepFilter === 'all' ? chipOn : chipOff}`} onClick={() => setStepFilter('all')}>
+            Sab orders
+          </button>
+          <button type="button" className={`${chipBase} ${stepFilter === 'payment' ? chipOn : chipOff}`} onClick={() => setStepFilter(stepFilter === 'payment' ? 'all' : 'payment')}>
+            Payment baaki ({counts.payment})
+          </button>
+          <button type="button" className={`${chipBase} ${stepFilter === 'done' ? chipOn : chipOff}`} onClick={() => setStepFilter(stepFilter === 'done' ? 'all' : 'done')}>
+            Deliver hue ({counts.done})
+          </button>
+          <span className="mx-1 hidden h-5 w-px bg-border sm:block" />
+          <button type="button" className={`${chipBase} ${paymentFilter === 'all' ? chipOn : chipOff}`} onClick={() => setPaymentFilter('all')}>
+            Sab payment
+          </button>
+          <button type="button" className={`${chipBase} ${paymentFilter === 'cod' ? chipOn : chipOff}`} onClick={() => setPaymentFilter(paymentFilter === 'cod' ? 'all' : 'cod')}>
+            COD
+          </button>
+          <button type="button" className={`${chipBase} ${paymentFilter === 'online' ? chipOn : chipOff}`} onClick={() => setPaymentFilter(paymentFilter === 'online' ? 'all' : 'online')}>
+            Prepaid
+          </button>
+        </div>
+        <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+          <span>Rang ka matlab:</span>
+          <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-sm bg-amber-400" /> kaam baaki</span>
+          <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-sm bg-red-500" /> der ho rahi hai</span>
+          <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-sm bg-sky-500" /> raaste me</span>
+          <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-sm bg-green-600" /> ho gaya</span>
+        </p>
+      </section>
+
+      {/* 3. Order list */}
+      <section className="grid gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold">
+            3. Orders ({rows.length}){loading && <Loader2 className="ml-2 inline h-3.5 w-3.5 animate-spin" />}
+          </h2>
+          <button type="button" onClick={onShowFull} className="text-xs font-medium text-primary underline-offset-4 hover:underline">
+            Purani poori list kholein
+          </button>
+        </div>
+
+        <div className="hidden grid-cols-[1.1fr_1.5fr_0.8fr_1.2fr_1.4fr] gap-3 px-4 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground @min-[900px]:grid">
+          <span>Store / Order</span>
+          <span>Customer / Product</span>
+          <span>Amount</span>
+          <span>Abhi kahan hai</span>
+          <span>Agla kaam</span>
+        </div>
+
+        {rows.length === 0 ? (
+          <div className="rounded-xl border border-border/60 bg-card p-8 text-center text-sm text-muted-foreground">
+            {loading ? 'Orders load ho rahe hain…' : 'Is filter me koi order nahi hai.'}
+          </div>
+        ) : (
+          rows.slice(0, limit).map(({ o, s }) => {
+            const site = siteOf(o.id);
+            const st = stores.find((x) => x.id === site);
+            const style = STORE_STYLE[site] ?? FALLBACK_STYLE;
+            const first = o.items[0]?.product_name ?? 'Product';
+            const more = o.items.length > 1 ? ` +${o.items.length - 1}` : '';
+            const pay =
+              o.payment_method === 'cod'
+                ? { label: 'COD', cls: 'bg-amber-100 text-amber-900', sub: 'delivery par paisa' }
+                : o.payment_method === 'partial'
+                  ? { label: 'Partial', cls: 'bg-violet-100 text-violet-800', sub: 'advance + baaki' }
+                  : s.key === 'payment'
+                    ? { label: 'Prepaid', cls: 'bg-slate-200 text-slate-800', sub: 'paisa aana baaki' }
+                    : { label: 'Prepaid', cls: 'bg-green-100 text-green-800', sub: 'paisa aa gaya' };
+            const channel = o.attribution?.last?.channel;
+            const isShip = s.key === 'ship';
+            return (
+              <div
+                key={o.id}
+                className={`grid gap-3 rounded-xl border border-l-4 border-border/60 bg-card p-3 @min-[900px]:grid-cols-[1.1fr_1.5fr_0.8fr_1.2fr_1.4fr] @min-[900px]:items-center @min-[900px]:px-4 ${ROW_BORDER[s.tone]}`}
+              >
+                <div className="min-w-0">
+                  <span className={`inline-block rounded-md px-2 py-0.5 text-[11px] font-semibold ${style.tag}`}>
+                    {st?.name ?? site}
+                  </span>
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    #{o.id.slice(0, 8).toUpperCase()} · {ago(o.created_at)}
+                  </p>
+                </div>
+
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">{o.customer_name || 'Customer'}</p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {first}
+                    {more}
+                  </p>
+                  {channel && (
+                    <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${sourceTone(o.attribution?.last?.medium)}`}>
+                      Aaya: {channel}
+                    </span>
+                  )}
+                </div>
+
+                <div>
+                  <p className="text-sm font-semibold">{formatINR(o.total_amount || 0)}</p>
+                  <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${pay.cls}`}>{pay.label}</span>
+                  <p className="text-[10px] text-muted-foreground">{pay.sub}</p>
+                </div>
+
+                <div>
+                  <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold ${TONE_CLASS[s.tone]}`}>{s.chip}</span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {s.action && (
+                    <Button
+                      size="sm"
+                      className="flex-1 whitespace-normal text-xs leading-tight"
+                      disabled={isShip && shippingId === o.id}
+                      onClick={() => (isShip ? onShip(o.id) : onDetails(o.id))}
+                    >
+                      {s.action}
+                    </Button>
+                  )}
+                  <Button size="sm" variant="outline" className="text-xs" onClick={() => onDetails(o.id)}>
+                    Details
+                  </Button>
+                </div>
+              </div>
+            );
+          })
+        )}
+
+        {rows.length > limit && (
+          <Button variant="outline" onClick={() => setLimit((n) => n + PAGE)}>
+            Aur dikhayein ({rows.length - limit} baaki)
+          </Button>
+        )}
+      </section>
+    </div>
+  );
+}

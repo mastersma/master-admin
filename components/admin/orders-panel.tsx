@@ -58,6 +58,7 @@ import CreateShipmentModal, {
 } from '@/components/admin/create-shipment-modal';
 
 import CodConfirmationControls from '@/components/admin/cod-confirmation-controls';
+import OrdersOverview from '@/components/admin/orders-overview';
 
 type Order = {
   id: string;
@@ -371,6 +372,15 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [paymentFilter, setPaymentFilter] = useState('all');
+  // 'simple' = naya saaf view, 'detail' = purani poori list (saare buttons ke saath)
+  const [view, setView] = useState<'simple' | 'detail'>('simple');
+  const openDetails = (id: string) => {
+    setSearchQuery(id);
+    setStatusFilter('all');
+    setPaymentFilter('all');
+    setView('detail');
+    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   // Bell deep link: narrow the list to exactly the clicked order (search
   // matches on order id) and highlight its row. "Reset" shows everything again.
@@ -380,6 +390,7 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
     setSearchQuery(focusId);
     setStatusFilter('all');
     setPaymentFilter('all');
+    setView('detail');
   }, [focusId]);
 
   const filteredOrders = useMemo(() => {
@@ -754,6 +765,33 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
           {problems.map((p) => <p key={p} className="text-destructive">{p}</p>)}
         </div>
       )}
+      {view === 'simple' && (
+        <OrdersOverview
+          stores={stores}
+          allOrders={allOrders}
+          orders={orders}
+          loading={loading}
+          storeFilter={storeFilter}
+          setStoreFilter={(v) => { setStoreFilter(v); setSelectedIds(new Set()); }}
+          paymentFilter={paymentFilter}
+          setPaymentFilter={setPaymentFilter}
+          searchQuery={searchQuery}
+          setSearchQuery={setSearchQuery}
+          onShip={openShipmentModal}
+          onDetails={openDetails}
+          onShowFull={() => { setSearchQuery(''); setView('detail'); }}
+          shippingId={creatingShipmentFor}
+        />
+      )}
+
+      {view === 'detail' && (
+        <>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button variant="outline" size="sm" onClick={() => { setSearchQuery(''); setStatusFilter('all'); setPaymentFilter('all'); setView('simple'); }}>
+              ← Saaf list par wapas
+            </Button>
+            <span className="text-xs text-muted-foreground">Yahan saare buttons hain (status, invoice, delete, tracking).</span>
+          </div>
       <SupplierQueue orders={orders.filter((o) => siteOf(o.id) !== 'aruhi') as any} onOpen={(id) => setSearchQuery(id)} />
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <div className="rounded-lg border border-border/60 bg-card p-3 sm:p-4">
@@ -938,6 +976,8 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
           </tbody>
         </table>
       </div>
+        </>
+      )}
 
       <CreateShipmentModal
         orderId={shipmentModalOrderId ?? ''}
