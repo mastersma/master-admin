@@ -210,6 +210,8 @@ export default function OrdersOverview({
 }) {
   const [stepFilter, setStepFilter] = useState<StepKey | 'all'>('all');
   const [limit, setLimit] = useState(PAGE);
+  // "Aaj ke orders" card par click karne se sirf aaj ke orders dikhte hain
+  const [todayOnly, setTodayOnly] = useState(false);
 
   const withStep = useMemo(() => orders.map((o) => ({ o, s: getStep(o) })), [orders]);
 
@@ -247,6 +249,7 @@ export default function OrdersOverview({
     return withStep
       .filter(({ o, s }) => {
         if (stepFilter !== 'all' && s.key !== stepFilter) return false;
+        if (todayOnly && (!isToday(o.created_at) || o.status === 'cancelled' || o.status === 'failed')) return false;
         if (paymentFilter === 'cod' && o.payment_method !== 'cod') return false;
         if (paymentFilter === 'online' && (o.payment_method === 'cod' || o.payment_method === 'partial')) return false;
         if (!q) return true;
@@ -258,7 +261,7 @@ export default function OrdersOverview({
         );
       })
       .sort((a, b) => Date.parse(b.o.created_at ?? '') - Date.parse(a.o.created_at ?? ''));
-  }, [withStep, stepFilter, paymentFilter, searchQuery]);
+  }, [withStep, stepFilter, paymentFilter, searchQuery, todayOnly]);
 
   const chipBase = 'rounded-full border px-3 py-1.5 text-xs font-medium transition';
   const chipOn = 'border-primary bg-primary text-primary-foreground';
@@ -278,10 +281,26 @@ export default function OrdersOverview({
           </p>
         </div>
         <div className="grid grid-cols-2 gap-3 @min-[760px]:grid-cols-4">
-          <div className="rounded-xl border border-border/60 bg-card p-3 sm:p-4">
+          <button
+            type="button"
+            aria-pressed={todayOnly}
+            onClick={() => {
+              const next = !todayOnly;
+              setTodayOnly(next);
+              setStepFilter('all');
+              setLimit(PAGE);
+              if (next) {
+                setTimeout(() => document.getElementById('orders-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+              }
+            }}
+            className={`rounded-xl border bg-card p-3 text-left transition hover:bg-muted sm:p-4 ${
+              todayOnly ? 'border-primary ring-2 ring-primary' : 'border-border/60'
+            }`}
+          >
             <p className="text-xs text-muted-foreground">Aaj ke orders</p>
             <p className="mt-1 text-2xl font-bold">{sale.count}</p>
-          </div>
+            <p className="text-[11px] text-muted-foreground">{todayOnly ? 'Wapas sab dikhane ke liye dubara dabayein' : 'Dekhne ke liye dabayein'}</p>
+          </button>
           <div className="rounded-xl border border-primary/30 bg-primary/5 p-3 sm:p-4">
             <p className="text-xs text-muted-foreground">Aaj ki total sale</p>
             <p className="mt-1 truncate text-2xl font-bold text-primary">{formatINR(sale.value)}</p>
@@ -448,10 +467,19 @@ export default function OrdersOverview({
       </section>
 
       {/* 3. Order list */}
-      <section className="grid gap-2">
+      <section id="orders-list" className="grid scroll-mt-4 gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold">
             3. Orders ({rows.length}){loading && <Loader2 className="ml-2 inline h-3.5 w-3.5 animate-spin" />}
+            {todayOnly && (
+              <button
+                type="button"
+                onClick={() => setTodayOnly(false)}
+                className="ml-3 inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-0.5 text-xs font-medium text-primary-foreground"
+              >
+                Sirf aaj ke orders <X className="h-3 w-3" />
+              </button>
+            )}
           </h2>
           <button type="button" onClick={onShowFull} className="text-xs font-medium text-primary underline-offset-4 hover:underline">
             Purani poori list kholein
