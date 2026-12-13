@@ -8,6 +8,8 @@ const links: { href: string; label: string; icon: IconName }[] = [
   { href: "/admin", label: "Dashboard", icon: "home" },
   { href: "/admin/products", label: "Products", icon: "box" },
   { href: "/admin/categories", label: "Categories", icon: "tag" },
+  { href: "/admin/vendors", label: "Vendors", icon: "store" },
+  { href: "/admin/sources", label: "Sources", icon: "bag" },
 ];
 
 export function Nav({ mobile = false }: { mobile?: boolean }) {

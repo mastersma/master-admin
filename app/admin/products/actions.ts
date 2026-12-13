@@ -105,8 +105,7 @@ export async function saveProduct(data: ProductData): Promise<{ error?: string }
     pattern: data.pattern.trim() || null,
     video_url: video || null,
     low_stock_threshold: lowStock,
-    buy_price: buyPrice,
-    product_source: data.product_source.trim() || null,
+    vendor_id: data.vendor_id || null,
     featured: data.featured,
     sku: data.sku.trim() ||
       `${name.replace(/[^a-z0-9]/gi, "").slice(0, 6).toUpperCase() || "PRD"}-${Math.floor(1000 + Math.random() * 9000)}`,
@@ -138,6 +137,22 @@ export async function saveProduct(data: ProductData): Promise<{ error?: string }
     }
     return { error: `Save nahi hua: ${message}` };
   };
+
+  // Admin-only source + buy price (store me kabhi sync nahi hota)
+  if (data.product_source_id || buyPrice !== null) {
+    const { error } = await supabase.from("product_sourcing").upsert(
+      {
+        product_id: id,
+        product_source_id: data.product_source_id || null,
+        buy_price: buyPrice,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "product_id" }
+    );
+    if (error) return fail(error.message);
+  } else if (data.id) {
+    await supabase.from("product_sourcing").delete().eq("product_id", id);
+  }
 
   const { error: siteError } = await supabase.from("product_sites").upsert(
     Object.entries(data.sites).map(([site_id, c]) => ({ product_id: id, site_id, enabled: c.enabled })),

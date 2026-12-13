@@ -9,17 +9,18 @@ import { deleteProduct, setStock } from "./actions";
 
 export type Row = {
   id: string; name: string; sku: string; fabric: string; origin: string; colors: string[];
-  price: number; mrp: number; stock: number; categoryId: string; lowStock: number; image: string; sites: string[];
+  price: number; mrp: number; stock: number; categoryId: string; vendorId: string; source: string; lowStock: number; image: string; sites: string[];
 };
 
 const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 const pill = "inline-block max-w-full truncate rounded-full border border-stone-200 px-2.5 py-0.5 text-xs";
 
 export function ProductList({
-  rows, categories, sites,
+  rows, categories, vendors, sites,
 }: {
   rows: Row[];
   categories: { id: string; name: string }[];
+  vendors: { id: string; name: string }[];
   sites: { id: string; name: string }[];
 }) {
   const router = useRouter();
@@ -27,21 +28,24 @@ export function ProductList({
   const [category, setCategory] = useState("");
   const [stock, setStockFilter] = useState("");
   const [site, setSite] = useState("");
+  const [vendor, setVendor] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
 
   const categoryName = new Map(categories.map((c) => [c.id, c.name]));
+  const vendorName = new Map(vendors.map((v) => [v.id, v.name]));
   const siteName = new Map(sites.map((s) => [s.id, s.name]));
   const q = search.trim().toLowerCase();
   const shown = rows.filter(
     (r) =>
-      (!q || [r.name, r.sku, r.fabric, r.origin].some((v) => v.toLowerCase().includes(q))) &&
+      (!q || [r.name, r.sku, r.fabric, r.origin, r.source].some((v) => v.toLowerCase().includes(q))) &&
       (!category || r.categoryId === category) &&
       (!site || r.sites.includes(site)) &&
+      (!vendor || (vendor === "in-house" ? !r.vendorId : r.vendorId === vendor)) &&
       (!stock ||
         (stock === "out" ? r.stock <= 0 : stock === "low" ? r.stock > 0 && r.stock <= r.lowStock : r.stock > 0))
   );
-  const filtering = !!(q || category || stock || site);
+  const filtering = !!(q || category || stock || site || vendor);
 
   async function act(id: string, action: () => Promise<{ error?: string }>) {
     setBusy(id);
@@ -67,9 +71,9 @@ export function ProductList({
       </div>
 
       <div className="mb-4 flex flex-col gap-3 xl:flex-row xl:justify-between">
-        <input className="input xl:max-w-xs" placeholder="Search by name, SKU, fabric..."
+        <input className="input xl:max-w-xs" placeholder="Search by name, SKU, fabric, source..."
           aria-label="Search products" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
           <select className="input" aria-label="Category filter" value={category} onChange={(e) => setCategory(e.target.value)}>
             <option value="">All Categories</option>
             {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -84,6 +88,11 @@ export function ProductList({
             <option value="">All Stores</option>
             {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
+          <select className="input" aria-label="Vendor filter" value={vendor} onChange={(e) => setVendor(e.target.value)}>
+            <option value="">All Vendors</option>
+            <option value="in-house">In-house (no vendor)</option>
+            {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+          </select>
         </div>
       </div>
 
@@ -96,8 +105,9 @@ export function ProductList({
       ) : (
         <div className="card overflow-hidden">
           <div className="hidden grid-cols-12 gap-3 border-b border-stone-200 bg-stone-50 px-4 py-3 text-xs font-semibold uppercase tracking-wider text-stone-500 md:grid">
-            <div className="col-span-4">Product</div>
+            <div className="col-span-3">Product</div>
             <div className="col-span-2">Stores</div>
+            <div className="col-span-1">Vendor</div>
             <div className="col-span-2">Category</div>
             <div className="col-span-1">Price</div>
             <div className="col-span-2">Stock</div>
@@ -106,7 +116,7 @@ export function ProductList({
           <ul className="divide-y divide-stone-100">
             {shown.map((r) => (
               <li key={r.id} className="grid grid-cols-2 gap-3 px-4 py-3 md:grid-cols-12 md:items-center">
-                <Link href={`/admin/products/${r.id}`} className="col-span-2 flex min-w-0 items-center gap-3 md:col-span-4">
+                <Link href={`/admin/products/${r.id}`} className="col-span-2 flex min-w-0 items-center gap-3 md:col-span-3">
                   <span className="h-16 w-12 shrink-0 overflow-hidden rounded-lg bg-stone-100">
                     {r.image && (
                       // eslint-disable-next-line @next/next/no-img-element
@@ -118,6 +128,7 @@ export function ProductList({
                     <span className="block text-xs text-stone-500">
                       {r.fabric || "—"} · {r.origin || "—"}{r.sku ? ` · SKU ${r.sku}` : ""}
                     </span>
+                    {r.source && <span className="block text-xs text-stone-500" title="Admin-only">Source: {r.source}</span>}
                     {!!r.colors.length && <span className="block text-xs text-rose-800">{r.colors.join(" · ")}</span>}
                   </span>
                 </Link>
@@ -125,6 +136,10 @@ export function ProductList({
                   {r.sites.length
                     ? r.sites.map((id) => <span key={id} className={pill}>{siteName.get(id) ?? id}</span>)
                     : <span className="text-xs text-stone-400">Koi store nahi</span>}
+                </div>
+                <div className="min-w-0 md:col-span-1">
+                  {r.vendorId ? <span className={pill}>{vendorName.get(r.vendorId) ?? "Vendor"}</span>
+                    : <span className="text-xs text-stone-400">In-house</span>}
                 </div>
                 <div className="min-w-0 md:col-span-2">
                   <span className={pill}>{categoryName.get(r.categoryId) ?? "No category"}</span>

@@ -14,18 +14,20 @@ export default function ProductsPage() {
 
 async function ProductsContent() {
   const supabase = await requireAdmin();
-  const [products, categories, sites, links] = await Promise.all([
+  const [products, categories, sites, links, vendors, sourcing] = await Promise.all([
     supabase
       .from("products")
-      .select("id, name, sku, fabric, origin, colors, price, mrp, stock_quantity, low_stock_threshold, category_id, images")
+      .select("id, name, sku, fabric, origin, colors, price, mrp, stock_quantity, low_stock_threshold, category_id, vendor_id, images")
       .order("created_at", { ascending: false })
       .limit(1000),
     supabase.from("categories").select("id, name").order("name"),
     supabase.from("sites").select("id, name").order("name"),
     supabase.from("product_sites").select("product_id, site_id").eq("enabled", true),
+    supabase.from("vendors").select("id, business_name").order("business_name"),
+    supabase.from("product_sourcing").select("product_id, product_sources(name, whatsapp_number)"),
   ]);
 
-  const error = products.error ?? categories.error ?? sites.error ?? links.error;
+  const error = products.error ?? categories.error ?? sites.error ?? links.error ?? vendors.error ?? sourcing.error;
   if (error) {
     return (
       <>
@@ -34,6 +36,13 @@ async function ProductsContent() {
       </>
     );
   }
+
+  const sourceOf = new Map(
+    (sourcing.data ?? []).map((s) => {
+      const src = Array.isArray(s.product_sources) ? s.product_sources[0] : s.product_sources;
+      return [s.product_id, src ? [src.name, src.whatsapp_number].filter(Boolean).join(" · ") : ""];
+    })
+  );
 
   const rows: Row[] = await Promise.all(
     (products.data ?? []).map(async (p) => ({
@@ -48,11 +57,14 @@ async function ProductsContent() {
       stock: p.stock_quantity ?? 0,
       lowStock: p.low_stock_threshold ?? 5,
       categoryId: p.category_id ?? "",
+      vendorId: p.vendor_id ?? "",
+      source: sourceOf.get(p.id) ?? "",
       // Photo ka link na bane to bhi list dikhni chahiye
       image: p.images?.[0] ? await viewUrl(p.images[0]).catch(() => "") : "",
       sites: (links.data ?? []).filter((l) => l.product_id === p.id).map((l) => l.site_id),
     }))
   );
 
-  return <ProductList rows={rows} categories={categories.data ?? []} sites={sites.data ?? []} />;
+  return <ProductList rows={rows} categories={categories.data ?? []}
+    vendors={(vendors.data ?? []).map((v) => ({ id: v.id, name: v.business_name }))} sites={sites.data ?? []} />;
 }

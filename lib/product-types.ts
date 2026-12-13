@@ -42,7 +42,8 @@ export type ProductData = {
   video_url: string;
   low_stock_threshold: string;
   buy_price: string;
-  product_source: string;
+  product_source_id: string;
+  vendor_id: string;
   in_stock: boolean;
   images: string[];
   sites: Record<string, SiteContent>;

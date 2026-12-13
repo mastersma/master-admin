@@ -6,11 +6,13 @@ import { ProductForm } from "./product-form";
 
 export async function LoadForm({ id }: { id?: string }) {
   const supabase = await requireAdmin();
-  const [sites, categories] = await Promise.all([
+  const [sites, categories, vendors, sources] = await Promise.all([
     supabase.from("sites").select("id, name, domain").order("name"),
     supabase.from("categories").select("id, name").order("name"),
+    supabase.from("vendors").select("id, business_name").order("business_name"),
+    supabase.from("product_sources").select("id, name").order("name"),
   ]);
-  const listError = sites.error ?? categories.error;
+  const listError = sites.error ?? categories.error ?? vendors.error ?? sources.error;
   if (listError) return <p className="text-sm text-red-600">Load nahi hua: {listError.message}</p>;
 
   const initial: ProductData = {
@@ -18,18 +20,19 @@ export async function LoadForm({ id }: { id?: string }) {
     colors: "", sizes: "", sku: "", stock_quantity: "1", weight_grams: "", featured: false,
     highlights: { net_quantity: "1", country_of_origin: "India" }, images: [], sites: {},
     occasion: "", gender: "female", age_group: "adult", material: "", pattern: "", video_url: "",
-    low_stock_threshold: "5", buy_price: "", product_source: "", in_stock: true,
+    low_stock_threshold: "5", buy_price: "", product_source_id: "", vendor_id: "", in_stock: true,
   };
   if (!id) initial.sizes = "Free Size";
   for (const s of sites.data ?? []) initial.sites[s.id] = { ...emptyContent };
 
   if (id) {
-    const [product, links, contents] = await Promise.all([
+    const [product, links, contents, sourcing] = await Promise.all([
       supabase.from("products").select("*").eq("id", id).maybeSingle(),
       supabase.from("product_sites").select("site_id, enabled").eq("product_id", id),
       supabase.from("product_site_content").select("*").eq("product_id", id),
+      supabase.from("product_sourcing").select("product_source_id, buy_price").eq("product_id", id).maybeSingle(),
     ]);
-    const error = product.error ?? links.error ?? contents.error;
+    const error = product.error ?? links.error ?? contents.error ?? sourcing.error;
     if (error) return <p className="text-sm text-red-600">Load nahi hua: {error.message}</p>;
     if (!product.data) notFound();
 
@@ -44,8 +47,8 @@ export async function LoadForm({ id }: { id?: string }) {
       featured: !!p.featured, in_stock: p.stock_quantity > 0 ? !!p.in_stock : true,
       occasion: (p.occasion ?? []).join(", "), gender: p.gender || "female", age_group: p.age_group || "adult",
       material: text(p.material), pattern: text(p.pattern), video_url: text(p.video_url),
-      low_stock_threshold: text(p.low_stock_threshold ?? 5), buy_price: text(p.buy_price),
-      product_source: text(p.product_source), highlights: p.highlights ?? {}, images: p.images ?? [],
+      low_stock_threshold: text(p.low_stock_threshold ?? 5), buy_price: text(sourcing.data?.buy_price ?? p.buy_price),
+      product_source_id: text(sourcing.data?.product_source_id), vendor_id: text(p.vendor_id), highlights: p.highlights ?? {}, images: p.images ?? [],
     });
     for (const c of contents.data ?? []) {
       initial.sites[c.site_id] = {
@@ -70,6 +73,8 @@ export async function LoadForm({ id }: { id?: string }) {
 
   return (
     <ProductForm key={id ?? "new"} initial={initial} sites={sites.data ?? []}
-      categories={categories.data ?? []} photos={photos} videoPreview={videoPreview} />
+      categories={categories.data ?? []}
+      vendors={(vendors.data ?? []).map((v) => ({ id: v.id, name: v.business_name }))}
+      sources={sources.data ?? []} photos={photos} videoPreview={videoPreview} />
   );
 }

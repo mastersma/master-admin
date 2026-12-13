@@ -47,12 +47,14 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 export function ProductForm({
-  initial, sites, categories, photos: initialPhotos, videoPreview,
+  initial, sites, categories, vendors, sources, photos: initialPhotos, videoPreview,
 }: {
   videoPreview: string;
   initial: ProductData;
   sites: Site[];
   categories: { id: string; name: string }[];
+  vendors: { id: string; name: string }[];
+  sources: { id: string; name: string }[];
   photos: Photo[];
 }) {
   const router = useRouter();
@@ -321,7 +323,18 @@ export function ProductForm({
 
         <div className="grid gap-4 rounded-xl border border-amber-200 bg-amber-50 p-4 sm:col-span-2 sm:grid-cols-2">
           <p className="text-xs font-semibold uppercase text-amber-800 sm:col-span-2">Admin only: store par kabhi nahi dikhega</p>
-          <Field label="Product source">{input("product_source", { placeholder: "Supplier ka naam / number" })}</Field>
+          <Field label="Vendor">
+            <select className="input" value={data.vendor_id} onChange={(e) => set({ vendor_id: e.target.value })}>
+              <option value="">In-house (no vendor)</option>
+              {vendors.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </select>
+          </Field>
+          <Field label="Product source">
+            <select className="input" value={data.product_source_id} onChange={(e) => set({ product_source_id: e.target.value })}>
+              <option value="">Koi source nahi</option>
+              {sources.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </select>
+          </Field>
           <Field label="Buy price ₹">{input("buy_price", { inputMode: "decimal" })}</Field>
           {data.buy_price && data.price && Number.isFinite(margin) && (
             <p className={`text-sm font-semibold sm:col-span-2 ${margin < 0 ? "text-red-600" : "text-green-700"}`}>
