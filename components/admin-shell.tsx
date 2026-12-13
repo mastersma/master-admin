@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { EyeOff, FolderTree, LayoutDashboard, LogOut, Menu, Package, Truck, X } from "lucide-react";
+import { EyeOff, FolderTree, LayoutDashboard, LogOut, Menu, Package, ShoppingCart, Truck, X } from "lucide-react";
 
 const GROUPS = [
   { label: "Overview", items: [{ href: "/admin", label: "Dashboard", icon: LayoutDashboard }] },
@@ -14,6 +14,7 @@ const GROUPS = [
       { href: "/admin/categories", label: "Categories", icon: FolderTree },
     ],
   },
+  { label: "Sales", items: [{ href: "/admin/orders", label: "Orders", icon: ShoppingCart }] },
   {
     label: "Sourcing",
     items: [

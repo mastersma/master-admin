@@ -47,7 +47,7 @@ async function Dashboard() {
   const stats: { label: string; value: number | string; icon: IconName; href?: string }[] = [
     { label: "Products", value: products.count ?? "-", icon: "box", href: "/admin/products" },
     { label: "Categories", value: categories.count ?? "-", icon: "tag", href: "/admin/categories" },
-    { label: "Orders", value: orders.count ?? "-", icon: "bag" },
+    { label: "Orders", value: orders.count ?? "-", icon: "bag", href: "/admin/orders" },
     { label: "Stores", value: sites.data?.length ?? "-", icon: "store" },
   ];
 
