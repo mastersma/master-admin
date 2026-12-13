@@ -114,7 +114,8 @@ export default function SalesChart({ orders }: { orders: ChartOrder[] }) {
   const pick = (d: (typeof days)[number], store: string) => (metric === 'sale' ? d.value[store] : d.count[store]) ?? 0;
   const dayTotal = (d: (typeof days)[number]) => (metric === 'sale' ? d.totalValue : d.totalCount);
   const rawMax = Math.max(1, ...shown.map(dayTotal));
-  const step = metric === 'orders' ? Math.max(1, Math.ceil(niceStep(rawMax / 4))) : niceStep(rawMax / 4);
+  // Lagbhag 8 lines, taaki beech ke numbers (jaise ₹5k) bhi dikhein
+  const step = metric === 'orders' ? Math.max(1, Math.ceil(niceStep(rawMax / 8))) : niceStep(rawMax / 8);
   const ticks = Array.from({ length: Math.ceil(rawMax / step) + 1 }, (_, i) => i * step);
   const max = ticks[ticks.length - 1];
   const axisFmt = (n: number) => (metric === 'sale' ? axisMoney(n) : `${n}`);
@@ -185,8 +186,10 @@ export default function SalesChart({ orders }: { orders: ChartOrder[] }) {
 
       {/* Chart: left me price / orders ka meter (scale), beech me bars */}
       <div className="relative mt-6 pl-12">
-        {/* Y axis meter */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0" style={{ height: BAR_AREA + 20 }} aria-hidden>
+        {/* Bars */}
+        <div className="relative flex gap-1 border-b border-border/80 sm:gap-1.5" style={{ height: BAR_AREA + 20 }}>
+        {/* Y axis meter (bars ke hi container me, taaki 0 line bars ke neeche se mile) */}
+        <div className="pointer-events-none absolute inset-y-0 right-0 -left-12" aria-hidden>
           {ticks.map((t) => (
             <div key={t} className="absolute inset-x-0" style={{ bottom: (t / max) * BAR_AREA }}>
               <span className="absolute left-0 w-10 -translate-y-1/2 text-right text-[11px] text-muted-foreground">
@@ -197,8 +200,6 @@ export default function SalesChart({ orders }: { orders: ChartOrder[] }) {
           ))}
         </div>
 
-        {/* Bars */}
-        <div className="relative flex gap-1 border-b border-border/80 sm:gap-1.5" style={{ height: BAR_AREA + 20 }}>
           {shown.map((d, i) => {
             const isToday = d === today;
             const total = dayTotal(d);
