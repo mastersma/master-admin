@@ -3,6 +3,7 @@
 import { rememberOrder, siteOf, storeApi, storeOf, type StoreInfo } from '@/lib/store-context';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Loader2, Truck, Search, X, Copy, Check, Trash2, ExternalLink, Wallet, Download, CheckCircle2, XCircle, MessageCircle, Smartphone, Monitor, Tablet } from 'lucide-react';
 import { formatINR } from '@/lib/format';
 import { Button } from '@/components/ui/button';
@@ -373,7 +374,18 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
   const [statusFilter, setStatusFilter] = useState('all');
   const [paymentFilter, setPaymentFilter] = useState('all');
   // 'simple' = naya saaf view, 'detail' = purani poori list (saare buttons ke saath)
-  const [view, setView] = useState<'simple' | 'detail'>('simple');
+  // View URL se chalta hai (?view=old), taaki header ka button, back button aur link sab sahi chalein
+  const router = useRouter();
+  const pathname = usePathname();
+  const urlParams = useSearchParams();
+  const view: 'simple' | 'detail' = urlParams.get('view') === 'old' ? 'detail' : 'simple';
+  const setView = (v: 'simple' | 'detail') => {
+    const p = new URLSearchParams(window.location.search);
+    if (v === 'detail') p.set('view', 'old');
+    else p.delete('view');
+    const qs = p.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
   const openDetails = (id: string) => {
     setSearchQuery(id);
     setStatusFilter('all');

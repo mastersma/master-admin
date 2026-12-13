@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { Toaster } from "sonner";
 import OrdersPanel from "@/components/admin/orders-panel";
+import OrdersViewToggle from "@/components/admin/orders-view-toggle";
 import { Loading, PageHeader } from "@/components/page-header";
 import { requireAdmin } from "@/lib/auth";
 import { adminSecret } from "@/lib/store-server";
@@ -18,7 +19,7 @@ async function OrdersContent() {
   const { data, error } = await supabase.from("sites").select("id, name, domain").order("name");
   return (
     <>
-      <PageHeader title="Orders" subtitle="Sab stores ke orders ek jagah" />
+      <PageHeader title="Orders" subtitle="Sab stores ke orders ek jagah" action={<OrdersViewToggle />} />
       {error ? (
         <p className="text-sm text-red-600">Load nahi hua: {error.message}</p>
       ) : (

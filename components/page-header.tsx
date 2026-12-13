@@ -1,8 +1,13 @@
-export function PageHeader({ title, subtitle }: { title: string; subtitle: string }) {
+import type { ReactNode } from "react";
+
+export function PageHeader({ title, subtitle, action }: { title: string; subtitle: string; action?: ReactNode }) {
   return (
     <header className="mb-6">
       <p className="text-xs font-semibold uppercase tracking-[0.2em] text-secondary">Admin</p>
-      <h1 className="mt-1 font-serif text-3xl font-bold text-primary sm:text-4xl">{title}</h1>
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-serif text-3xl font-bold text-primary sm:text-4xl">{title}</h1>
+        {action}
+      </div>
       {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
     </header>
   );
