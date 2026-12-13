@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { formatINR } from '@/lib/format';
 import { siteOf } from '@/lib/store-context';
+import { SupplierOrderControl, SupplierQueue } from '@/components/admin/supplier-order-ui';
 
 // Orders ka saral view: 1) kis store se order aaya, 2) aaj kya karna hai,
 // 3) order list jisme har order ka "abhi kahan hai" aur "agla kaam" saaf dikhe.
@@ -179,6 +180,7 @@ export default function OrdersOverview({
   onShip,
   onDetails,
   onShowFull,
+  onReload,
   shippingId,
 }: {
   stores: StoreLite[];
@@ -194,6 +196,7 @@ export default function OrdersOverview({
   onShip: (id: string) => void;
   onDetails: (id: string) => void;
   onShowFull: () => void;
+  onReload: () => void;
   shippingId: string | null;
 }) {
   const [stepFilter, setStepFilter] = useState<StepKey | 'all'>('all');
@@ -325,6 +328,9 @@ export default function OrdersOverview({
           })}
         </div>
       </section>
+
+      {/* Supplier ko order ho gaya, ship baaki (Aruhi me ye feature nahi hai) */}
+      <SupplierQueue orders={orders.filter((o) => siteOf(o.id) !== 'aruhi') as any} onOpen={onDetails} />
 
       {/* Search + filters */}
       <section className="grid gap-3">
@@ -477,6 +483,7 @@ export default function OrdersOverview({
 
                 <div>
                   <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold ${TONE_CLASS[s.tone]}`}>{s.chip}</span>
+                  {site !== 'aruhi' && <SupplierOrderControl order={o as any} onSaved={onReload} />}
                 </div>
 
                 <div className="flex items-center gap-2">

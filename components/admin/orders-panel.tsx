@@ -812,6 +812,7 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
           onShip={openShipmentModal}
           onDetails={openDetails}
           onShowFull={() => { setSearchQuery(''); setView('detail'); }}
+          onReload={load}
           shippingId={creatingShipmentFor}
         />
       )}
