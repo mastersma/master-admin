@@ -16,6 +16,12 @@
   --destructive: 0 72% 45%;
   --border: 40 25% 88%;
   --ring: 345 60% 28%;
+  --card-foreground: 345 25% 14%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 345 25% 14%;
+  --secondary-foreground: 345 25% 14%;
+  --destructive-foreground: 40 38% 97%;
+  --input: 40 25% 88%;
 }
 
 @theme inline {
@@ -34,6 +40,12 @@
   --color-destructive: hsl(var(--destructive));
   --color-border: hsl(var(--border));
   --color-ring: hsl(var(--ring));
+  --color-card-foreground: hsl(var(--card-foreground));
+  --color-popover: hsl(var(--popover));
+  --color-popover-foreground: hsl(var(--popover-foreground));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
+  --color-input: hsl(var(--input));
 
   /* Purani rose/stone classes ab Aruhi ke rang me dikhengi */
   --color-rose-50: hsl(345 40% 96%);
@@ -66,6 +78,10 @@ body {
 
 h1, h2, h3 {
   letter-spacing: -0.01em;
+}
+
+button:not(:disabled), [role="button"]:not(:disabled) {
+  cursor: pointer;
 }
 
 @layer components {

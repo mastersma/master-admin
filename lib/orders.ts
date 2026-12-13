@@ -5,11 +5,6 @@ export const STORE_ENV_PREFIX: Record<string, string> = {
   aruhi: "ARUHI",
 };
 
-export function storeConnected(siteId: string) {
-  const prefix = STORE_ENV_PREFIX[siteId];
-  return !!prefix && !!process.env[`${prefix}_SUPABASE_URL`] && !!process.env[`${prefix}_SERVICE_KEY`];
-}
-
 // Sirf ye extra fields Master me aate hain. Payment secrets, tokens, stripe,
 // cashfree, reseller/affiliate payout columns kabhi copy nahi hote.
 const EXTRA_FIELDS = [
