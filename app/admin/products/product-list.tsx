@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Plus, Search } from "lucide-react";
 import { Icon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
 import { deleteProduct, setStock } from "./actions";
@@ -13,7 +14,7 @@ export type Row = {
 };
 
 const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
-const pill = "inline-block max-w-full truncate rounded-full border border-stone-200 px-2.5 py-0.5 text-xs";
+const pill = "inline-flex max-w-full items-center truncate rounded-full border border-border px-2.5 py-0.5 text-xs font-normal";
 
 export function ProductList({
   rows, categories, vendors, sites,
@@ -67,12 +68,15 @@ export function ProductList({
           title="Manage Products"
           subtitle={`${filtering ? `${shown.length} of ${rows.length}` : rows.length} products · Master me saved`}
         />
-        <Link href="/admin/products/new" className="btn mb-6 w-full sm:w-auto">+ Add Product</Link>
+        <Link href="/admin/products/new" className="btn mb-6 w-full sm:w-auto"><Plus className="h-4 w-4" /> Add Product</Link>
       </div>
 
       <div className="mb-4 flex flex-col gap-3 xl:flex-row xl:justify-between">
-        <input className="input xl:max-w-xs" placeholder="Search by name, SKU, fabric, source..."
-          aria-label="Search products" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <div className="relative w-full xl:max-w-xs">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <input className="input pl-9" placeholder="Search by name, SKU, fabric, source..."
+            aria-label="Search products" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
           <select className="input" aria-label="Category filter" value={category} onChange={(e) => setCategory(e.target.value)}>
             <option value="">All Categories</option>
@@ -104,7 +108,7 @@ export function ProductList({
         </p>
       ) : (
         <div className="card overflow-hidden">
-          <div className="hidden grid-cols-12 gap-3 border-b border-stone-200 bg-stone-50 px-4 py-3 text-xs font-semibold uppercase tracking-wider text-stone-500 md:grid">
+          <div className="hidden grid-cols-12 gap-3 border-b border-border/60 bg-muted/40 px-4 py-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground md:grid">
             <div className="col-span-3">Product</div>
             <div className="col-span-2">Stores</div>
             <div className="col-span-1">Vendor</div>
@@ -113,18 +117,18 @@ export function ProductList({
             <div className="col-span-2">Stock</div>
             <div className="col-span-1 text-right">Actions</div>
           </div>
-          <ul className="divide-y divide-stone-100">
+          <ul className="divide-y divide-border/60">
             {shown.map((r) => (
               <li key={r.id} className="grid grid-cols-2 gap-3 px-4 py-3 md:grid-cols-12 md:items-center">
                 <Link href={`/admin/products/${r.id}`} className="col-span-2 flex min-w-0 items-center gap-3 md:col-span-3">
-                  <span className="h-16 w-12 shrink-0 overflow-hidden rounded-lg bg-stone-100">
+                  <span className="h-14 w-12 shrink-0 overflow-hidden rounded-md bg-muted">
                     {r.image && (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={r.image} alt="" crossOrigin="anonymous" loading="lazy" className="h-full w-full object-cover" />
                     )}
                   </span>
                   <span className="min-w-0">
-                    <span className="line-clamp-1 text-sm font-semibold hover:underline">{r.name}</span>
+                    <span className="line-clamp-1 text-sm font-semibold hover:text-primary hover:underline">{r.name}</span>
                     <span className="block text-xs text-stone-500">
                       {r.fabric || "—"} · {r.origin || "—"}{r.sku ? ` · SKU ${r.sku}` : ""}
                     </span>
@@ -151,20 +155,20 @@ export function ProductList({
                 <div className="flex items-center gap-1 md:col-span-2">
                   <button aria-label="Decrease stock" disabled={busy === r.id || r.stock <= 0}
                     onClick={() => act(r.id, () => setStock(r.id, r.stock - 1))}
-                    className="h-9 w-9 rounded-lg border border-stone-200 disabled:opacity-40">−</button>
+                    className="rounded-md border border-border px-2 py-1 text-xs hover:border-primary/50 disabled:opacity-40">−</button>
                   <span className="min-w-8 text-center text-sm font-semibold">{r.stock}</span>
                   <button aria-label="Increase stock" disabled={busy === r.id}
                     onClick={() => act(r.id, () => setStock(r.id, r.stock + 1))}
-                    className="h-9 w-9 rounded-lg border border-stone-200 disabled:opacity-40">+</button>
-                  {r.stock <= 0 && <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs text-white">Out</span>}
+                    className="rounded-md border border-border px-2 py-1 text-xs hover:border-primary/50 disabled:opacity-40">+</button>
+                  {r.stock <= 0 && <span className="ml-1 rounded-full bg-destructive px-2.5 py-0.5 text-xs font-semibold text-primary-foreground">Out</span>}
                 </div>
                 <div className="flex justify-end gap-1 md:col-span-1">
-                  <Link href={`/admin/products/${r.id}`} aria-label={`Edit ${r.name}`} className="rounded-lg p-2 text-stone-600 hover:bg-stone-100">
+                  <Link href={`/admin/products/${r.id}`} aria-label={`Edit ${r.name}`} className="inline-flex h-10 w-10 items-center justify-center rounded-md hover:bg-accent hover:text-accent-foreground">
                     <Icon name="edit" className="h-4 w-4" />
                   </Link>
                   <button aria-label={`Delete ${r.name}`} disabled={busy === r.id}
                     onClick={() => { if (confirm(`"${r.name}" delete karein?`)) act(r.id, () => deleteProduct(r.id)); }}
-                    className="rounded-lg p-2 text-red-600 hover:bg-red-50">
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-md text-destructive hover:bg-accent">
                     <Icon name="trash" className="h-4 w-4" />
                   </button>
                 </div>

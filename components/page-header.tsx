@@ -1,8 +1,9 @@
 export function PageHeader({ title, subtitle }: { title: string; subtitle: string }) {
   return (
     <header className="mb-6">
-      <h1 className="font-serif text-3xl font-bold text-rose-900 sm:text-4xl">{title}</h1>
-      <p className="mt-1 text-sm text-stone-500">{subtitle}</p>
+      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-secondary">Admin</p>
+      <h1 className="mt-1 font-serif text-3xl font-bold text-primary sm:text-4xl">{title}</h1>
+      {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
     </header>
   );
 }
@@ -10,8 +11,8 @@ export function PageHeader({ title, subtitle }: { title: string; subtitle: strin
 export function Loading() {
   return (
     <div className="space-y-3" role="status" aria-label="Loading">
-      <div className="h-24 animate-pulse rounded-2xl bg-stone-200/70" />
-      <div className="h-40 animate-pulse rounded-2xl bg-stone-200/70" />
+      <div className="h-24 animate-pulse rounded-lg bg-muted" />
+      <div className="h-40 animate-pulse rounded-lg bg-muted" />
     </div>
   );
 }

@@ -1,21 +1,84 @@
 @import "tailwindcss";
 
+/* Aruhi admin ka exact theme: cream background, maroon primary, gold secondary */
 :root {
   color-scheme: light;
+  --background: 40 38% 97%;
+  --foreground: 345 25% 14%;
+  --card: 0 0% 100%;
+  --primary: 345 60% 28%;
+  --primary-foreground: 40 38% 97%;
+  --secondary: 43 70% 52%;
+  --muted: 40 25% 93%;
+  --muted-foreground: 345 10% 40%;
+  --accent: 43 60% 90%;
+  --accent-foreground: 345 60% 28%;
+  --destructive: 0 72% 45%;
+  --border: 40 25% 88%;
+  --ring: 345 60% 28%;
+}
+
+@theme inline {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Playfair Display", Georgia, serif;
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-card: hsl(var(--card));
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-secondary: hsl(var(--secondary));
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+  --color-destructive: hsl(var(--destructive));
+  --color-border: hsl(var(--border));
+  --color-ring: hsl(var(--ring));
+
+  /* Purani rose/stone classes ab Aruhi ke rang me dikhengi */
+  --color-rose-50: hsl(345 40% 96%);
+  --color-rose-100: hsl(345 40% 92%);
+  --color-rose-200: hsl(345 35% 85%);
+  --color-rose-300: hsl(345 35% 70%);
+  --color-rose-600: hsl(345 55% 38%);
+  --color-rose-700: hsl(345 60% 32%);
+  --color-rose-800: hsl(345 60% 28%);
+  --color-rose-900: hsl(345 60% 22%);
+  --color-stone-50: hsl(40 38% 97%);
+  --color-stone-100: hsl(40 25% 93%);
+  --color-stone-200: hsl(40 25% 88%);
+  --color-stone-300: hsl(40 20% 80%);
+  --color-stone-400: hsl(345 8% 58%);
+  --color-stone-500: hsl(345 10% 40%);
+  --color-stone-600: hsl(345 12% 32%);
+  --color-stone-700: hsl(345 15% 25%);
+  --color-stone-900: hsl(345 25% 14%);
+}
+
+* {
+  border-color: hsl(var(--border));
 }
 
 body {
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-sans);
+  letter-spacing: normal;
+}
+
+h1, h2, h3 {
+  letter-spacing: -0.01em;
 }
 
 @layer components {
   .card {
-    @apply rounded-2xl border border-stone-200/80 bg-white shadow-sm shadow-stone-900/5;
+    @apply rounded-lg border border-border/60 bg-card shadow-sm;
   }
   .input {
-    @apply w-full rounded-xl border border-stone-300 bg-white px-4 py-3 text-base text-stone-900 outline-none transition focus:border-rose-700 focus:ring-4 focus:ring-rose-700/10 sm:text-sm;
+    @apply h-10 w-full rounded-md border border-border bg-background px-3 py-2 text-base text-foreground outline-none transition placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/20 sm:text-sm;
+  }
+  textarea.input {
+    @apply h-auto;
   }
   .btn {
-    @apply inline-flex items-center justify-center rounded-xl bg-rose-800 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-rose-900 disabled:opacity-50;
+    @apply inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50;
   }
 }

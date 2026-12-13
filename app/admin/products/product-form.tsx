@@ -287,7 +287,7 @@ export function ProductForm({
         </div>
       </section>
 
-      <section className="rounded-2xl border-2 border-dashed border-rose-200 bg-rose-50/60 p-4 sm:p-6">
+      <section className="rounded-lg border border-dashed border-primary/30 bg-accent/40 p-4 sm:p-6">
         <h2 className="font-serif text-lg font-bold text-rose-900">✨ AI listing generator</h2>
         <p className="mt-1 text-sm text-stone-600">Photo daaliye, store tick kijiye, button dabaiye. Save se pehle sab check kar lijiye.</p>
         <div className="mt-3 flex flex-wrap gap-2">

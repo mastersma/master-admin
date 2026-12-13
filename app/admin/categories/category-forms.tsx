@@ -74,11 +74,11 @@ export function CategoryList({ rows }: { rows: Row[] }) {
             <li key={r.id} className="grid grid-cols-3 gap-2 break-words px-4 py-3 text-sm md:grid-cols-12 md:items-center md:gap-3">
               <div className="col-span-2 min-w-0 font-semibold md:col-span-3">{r.name}</div>
               <div className="flex justify-end gap-1 md:order-last md:col-span-1">
-                <button aria-label={`Edit ${r.name}`} className="rounded-lg p-2 text-stone-600 hover:bg-stone-100"
+                <button aria-label={`Edit ${r.name}`} className="inline-flex h-10 w-10 items-center justify-center rounded-md hover:bg-accent hover:text-accent-foreground"
                   onClick={() => open(r)}>
                   <Icon name="edit" className="h-4 w-4" />
                 </button>
-                <button aria-label={`Delete ${r.name}`} disabled={busy} className="rounded-lg p-2 text-red-600 hover:bg-red-50"
+                <button aria-label={`Delete ${r.name}`} disabled={busy} className="inline-flex h-10 w-10 items-center justify-center rounded-md text-destructive hover:bg-accent"
                   onClick={() => { if (confirm(`"${r.name}" delete karein?`)) act(() => deleteCategory(r.id)); }}>
                   <Icon name="trash" className="h-4 w-4" />
                 </button>

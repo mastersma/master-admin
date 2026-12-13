@@ -5,7 +5,7 @@ import { LoadForm } from "../load-form";
 export default function EditProductPage({ params }: { params: Promise<{ id: string }> }) {
   return (
     <>
-      <PageHeader title="Product edit" subtitle="Badlav karke Save dabaiye" />
+      <PageHeader title="Edit Product" subtitle="Update the details of this product." />
       <Suspense fallback={<Loading />}>
         {params.then(({ id }) => (
           <LoadForm id={id} />

@@ -5,7 +5,7 @@ import { LoadForm } from "../load-form";
 export default function NewProductPage() {
   return (
     <>
-      <PageHeader title="Naya product" subtitle="Ek baar bhariye, stores chuniye" />
+      <PageHeader title="Add Product" subtitle="Ek baar bhariye, stores chuniye" />
       <Suspense fallback={<Loading />}>
         <LoadForm />
       </Suspense>

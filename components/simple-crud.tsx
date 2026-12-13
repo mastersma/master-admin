@@ -74,11 +74,11 @@ export function SimpleCrud({
                 ))}
               </div>
               <div className="flex shrink-0 gap-1">
-                <button aria-label={`Edit ${r[fields[0].key]}`} className="rounded-lg p-2 text-stone-600 hover:bg-stone-100"
+                <button aria-label={`Edit ${r[fields[0].key]}`} className="inline-flex h-10 w-10 items-center justify-center rounded-md hover:bg-accent hover:text-accent-foreground"
                   onClick={() => { setError(""); setDraft({ ...r }); }}>
                   <Icon name="edit" className="h-4 w-4" />
                 </button>
-                <button aria-label={`Delete ${r[fields[0].key]}`} disabled={busy} className="rounded-lg p-2 text-red-600 hover:bg-red-50"
+                <button aria-label={`Delete ${r[fields[0].key]}`} disabled={busy} className="inline-flex h-10 w-10 items-center justify-center rounded-md text-destructive hover:bg-accent"
                   onClick={() => { if (confirm(`"${r[fields[0].key]}" delete karein?`)) act(() => remove(r.id)); }}>
                   <Icon name="trash" className="h-4 w-4" />
                 </button>
