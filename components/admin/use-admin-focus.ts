@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 
 /**
@@ -17,7 +17,6 @@ import { toast } from 'sonner';
  * filters (e.g. clear a search box) to make sure the item is actually visible.
  */
 export function useAdminFocus(ready: boolean): string | null {
-  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const focusId = searchParams.get('focus');
@@ -29,7 +28,7 @@ export function useAdminFocus(ready: boolean): string | null {
       const params = new URLSearchParams(window.location.search);
       params.delete('focus');
       const qs = params.toString();
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      window.history.replaceState(null, '', qs ? `${pathname}?${qs}` : pathname);
     };
 
     // A panel may render both a desktop table row and a mobile card for the

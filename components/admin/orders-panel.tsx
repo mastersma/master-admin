@@ -3,7 +3,7 @@
 import { rememberOrder, siteOf, storeApi, storeOf, type StoreInfo } from '@/lib/store-context';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { Loader2, Truck, Search, X, Copy, Check, Trash2, ExternalLink, Wallet, Download, CheckCircle2, XCircle, MessageCircle, Smartphone, Monitor, Tablet } from 'lucide-react';
 import { formatINR } from '@/lib/format';
 import { Button } from '@/components/ui/button';
@@ -381,23 +381,29 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
   const [statusFilter, setStatusFilter] = useState('all');
   const [paymentFilter, setPaymentFilter] = useState('all');
   // 'simple' = naya saaf view, 'detail' = purani poori list (saare buttons ke saath)
-  // View URL se chalta hai (?view=old), taaki header ka button, back button aur link sab sahi chalein
-  const router = useRouter();
+  // View ka asli haal local state me hai (turant badalta hai). URL (?view=old) saath me badalta hai,
+  // bina server gaye (window.history), taaki header ka button, back button aur link sab chalein.
   const pathname = usePathname();
   const urlParams = useSearchParams();
-  const view: 'simple' | 'detail' = urlParams.get('view') === 'old' ? 'detail' : 'simple';
-  const setView = (v: 'simple' | 'detail') => {
+  const urlView: 'simple' | 'detail' = urlParams.get('view') === 'old' ? 'detail' : 'simple';
+  const [view, setViewState] = useState<'simple' | 'detail'>(urlView);
+  useEffect(() => setViewState(urlView), [urlView]);
+  const openedId = useRef<string | null>(null);
+  const setView = (v: 'simple' | 'detail', push = false) => {
+    setViewState(v);
     const p = new URLSearchParams(window.location.search);
     if (v === 'detail') p.set('view', 'old');
     else p.delete('view');
     const qs = p.toString();
-    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    const url = qs ? `${pathname}?${qs}` : pathname;
+    window.history[push ? 'pushState' : 'replaceState'](null, '', url);
   };
   const openDetails = (id: string) => {
+    openedId.current = id;
     setSearchQuery(id);
     setStatusFilter('all');
     setPaymentFilter('all');
-    setView('detail');
+    setView('detail', true);
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -411,6 +417,13 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
     setPaymentFilter('all');
     setView('detail');
   }, [focusId]);
+
+  useEffect(() => {
+    if (view === 'simple' && openedId.current && searchQuery === openedId.current) {
+      setSearchQuery('');
+    }
+    if (view === 'simple') openedId.current = null;
+  }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const filteredOrders = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
