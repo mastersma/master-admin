@@ -242,6 +242,21 @@ export default function OrdersOverview({
             const value = mine.reduce((sum, o) => sum + (o.total_amount || 0), 0);
             const style = STORE_STYLE[st.id] ?? FALLBACK_STYLE;
             const active = storeFilter === st.id;
+            // Ginti wahi rules se jo neeche list me hain (Prepaid = COD/partial ke alawa)
+            const cod = mine.filter((o) => o.payment_method === 'cod').length;
+            const partial = mine.filter((o) => o.payment_method === 'partial').length;
+            const prepaid = mine.length - cod - partial;
+            const shipped = mine.filter((o) => getStep(o).key === 'transit').length;
+            const delivered = mine.filter((o) => o.status === 'delivered').length;
+            const cancelled = mine.filter((o) => o.status === 'cancelled').length;
+            const mini: [string, number, string][] = [
+              ['COD', cod, 'text-amber-900'],
+              ['Prepaid', prepaid, 'text-green-800'],
+              ...(partial > 0 ? ([['Partial', partial, 'text-violet-800']] as [string, number, string][]) : []),
+              ['Shipped', shipped, 'text-sky-800'],
+              ['Delivered', delivered, 'text-green-800'],
+              ['Cancel', cancelled, 'text-red-800'],
+            ];
             return (
               <button
                 key={st.id}
@@ -260,6 +275,14 @@ export default function OrdersOverview({
                     <p className="text-xs text-muted-foreground">
                       {mine.length} orders · {formatINR(value)}
                     </p>
+                    <div className="mt-3 grid grid-cols-3 gap-1.5">
+                      {mini.map(([label, n, tone]) => (
+                        <div key={label} className="rounded-md bg-white/70 px-2 py-1.5">
+                          <p className={`text-base font-bold leading-none ${tone}`}>{n}</p>
+                          <p className="mt-1 text-[10px] text-muted-foreground">{label}</p>
+                        </div>
+                      ))}
+                    </div>
                   </>
                 ) : (
                   <p className="mt-2 text-sm text-amber-800">Connect baaki (Vercel env)</p>
