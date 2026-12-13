@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { formatINR } from '@/lib/format';
 import { siteOf } from '@/lib/store-context';
 import { SupplierOrderControl, SupplierQueue } from '@/components/admin/supplier-order-ui';
+import SalesChart from '@/components/admin/sales-chart';
 
 // Orders ka saral view: 1) kis store se order aaya, 2) aaj kya karna hai,
 // 3) order list jisme har order ka "abhi kahan hai" aur "agla kaam" saaf dikhe.
@@ -265,6 +266,9 @@ export default function OrdersOverview({
 
   return (
     <div className="grid gap-6">
+      {/* Sabse upar: din-ba-din sale chart (sab stores) */}
+      <SalesChart orders={allOrders} />
+
       {/* 0. Aaj ki sale */}
       <section className="grid gap-2">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
