@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import NotificationBell from "@/components/admin/notification-bell";
 import { EyeOff, FolderTree, LayoutDashboard, LogOut, Menu, Package, ShoppingCart, Truck, X } from "lucide-react";
 
 const GROUPS = [
@@ -111,7 +112,13 @@ export function AdminShell({ children, signOut }: { children: ReactNode; signOut
             <Menu className="h-5 w-5" />
           </button>
           <p className="font-serif text-base font-bold text-primary">{current?.label ?? "Admin"}</p>
+          <div className="ml-auto">
+            <NotificationBell />
+          </div>
         </header>
+        <div className="sticky top-0 z-30 hidden justify-end border-b border-border bg-card/95 px-8 py-2 backdrop-blur lg:flex">
+          <NotificationBell />
+        </div>
         <main className="mx-auto w-full max-w-6xl has-[[data-wide]]:max-w-[110rem] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</main>
       </div>
     </div>
