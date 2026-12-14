@@ -12,6 +12,7 @@ type ChartOrder = {
   total_amount: number;
   status: string;
   payment_method?: string;
+  items?: { quantity?: number | string }[];
   created_at?: string;
 };
 
@@ -110,6 +111,28 @@ export default function SalesChart({ orders }: { orders: ChartOrder[] }) {
     };
   }, [orders]);
 
+  // Aaj ke har order ki chhoti line: store · qty · price · COD/Prepaid
+  const todayLines = useMemo(() => {
+    const t = dayKey(new Date());
+    return orders
+      .filter((o) => o.status !== 'cancelled' && o.status !== 'failed' && o.created_at)
+      .filter((o) => dayKey(new Date(o.created_at as string)) === t)
+      .sort((a, b) => Date.parse(b.created_at ?? '') - Date.parse(a.created_at ?? ''))
+      .map((o) => {
+        const site = siteOf(o.id);
+        const qty = (o.items ?? []).reduce((n, it) => n + (Number(it?.quantity ?? 1) || 1), 0) || 1;
+        const pay = o.payment_method === 'cod' ? 'COD' : o.payment_method === 'partial' ? 'Partial' : 'Prepaid';
+        return {
+          id: o.id,
+          store: STORES.find((x) => x.id === site)?.name ?? (site || 'Store'),
+          color: STORES.find((x) => x.id === site)?.color ?? '#94a3b8',
+          qty,
+          amount: Number(o.total_amount) || 0,
+          pay,
+        };
+      });
+  }, [orders]);
+
   const shown = days.slice(30 - range);
   const pick = (d: (typeof days)[number], store: string) => (metric === 'sale' ? d.value[store] : d.count[store]) ?? 0;
   const dayTotal = (d: (typeof days)[number]) => (metric === 'sale' ? d.totalValue : d.totalCount);
@@ -157,6 +180,26 @@ export default function SalesChart({ orders }: { orders: ChartOrder[] }) {
               >
                 {pctLabel(change)} kal se
               </span>
+            )}
+            {todayLines.length > 0 && (
+              <ul className="grid gap-0.5 text-xs text-muted-foreground">
+                {todayLines.slice(0, 4).map((l) => (
+                  <li key={l.id} className="flex items-center gap-1.5">
+                    <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: l.color }} />
+                    <span className="font-medium text-foreground">{l.store}</span>
+                    <span>· {l.qty} qty</span>
+                    <span>· {formatINR(l.amount)}</span>
+                    <span
+                      className={`rounded px-1.5 py-px text-[10px] font-semibold ${
+                        l.pay === 'COD' ? 'bg-amber-100 text-amber-900' : l.pay === 'Partial' ? 'bg-violet-100 text-violet-800' : 'bg-green-100 text-green-800'
+                      }`}
+                    >
+                      {l.pay}
+                    </span>
+                  </li>
+                ))}
+                {todayLines.length > 4 && <li>+{todayLines.length - 4} aur orders</li>}
+              </ul>
             )}
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
