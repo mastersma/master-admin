@@ -332,6 +332,22 @@ function TrafficSourceBar({ attribution }: { attribution?: OrderAttributionData 
 // Page badalkar wapas aane par purane orders turant dikhen (naye peeche se aate rahein).
 // Sirf browser ki memory me, kahin save nahi hota; reload par saaf.
 let ORDERS_CACHE: Record<string, Order[]> = {};
+
+// Auto delivered sync: courier ne "Delivered" dikha diya ho to Master order ka status khud 'delivered' kar deta hai.
+// Dhyan: status delivered hone par store apna delivered notification/review message bhej sakta hai.
+// Band karna ho to false kar do. Ek page-load me zyada se zyada AUTO_SYNC_MAX orders check hote hain.
+const AUTO_DELIVERED_SYNC = true;
+const AUTO_SYNC_MAX = 12;
+const AUTO_SYNC_CHECKED = new Set<string>();
+const isDeliveredText = (s?: string) => /^delivered$/i.test(String(s ?? '').trim());
+// Poora order tabhi delivered maana jaye jab saare parcel delivered hon aur koi item baaki na ho.
+function trackingFullyDelivered(t: any): boolean {
+  if (!t || t.international) return false;
+  if (Array.isArray(t.shipments) && t.shipments.length > 0) {
+    return t.shipments.every((s: any) => s?.tracked && isDeliveredText(s.currentStatus)) && !(t.remainingItems?.length > 0);
+  }
+  return !!t.tracked && isDeliveredText(t.currentStatus);
+}
 const sortNewest = (list: Order[]) => list.sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)));
 
 export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connected: boolean })[] }) {
@@ -376,6 +392,38 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
   useEffect(() => {
     load();
   }, []);
+
+  // Auto delivered sync (upar AUTO_DELIVERED_SYNC dekho). Har order ek session me sirf ek baar check hota hai.
+  useEffect(() => {
+    if (!AUTO_DELIVERED_SYNC || loading || allOrders.length === 0) return;
+    const todo = allOrders
+      .filter((o) => o.status === 'shipped' && o.tracking_number && !o.is_international && !AUTO_SYNC_CHECKED.has(o.id))
+      .slice(0, AUTO_SYNC_MAX);
+    if (todo.length === 0) return;
+    todo.forEach((o) => AUTO_SYNC_CHECKED.add(o.id));
+    (async () => {
+      const done: string[] = [];
+      for (const o of todo) {
+        try {
+          const tr = await fetch(storeApi(o.id, `/orders/${o.id}/tracking`), { cache: 'no-store' });
+          const t = await tr.json().catch(() => null);
+          if (!trackingFullyDelivered(t)) continue;
+          const res = await fetch(storeApi(o.id, `/admin/orders/${o.id}`), {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: 'delivered' }),
+          });
+          if (res.ok) done.push(o.id.slice(0, 8).toUpperCase());
+        } catch {
+          /* agli baar phir check hoga */
+        }
+      }
+      if (done.length) {
+        toast.success(`${done.length} order courier ke hisaab se Delivered mark hue: ${done.map((d) => '#' + d).join(', ')}`);
+        await load();
+      }
+    })();
+  }, [loading, allOrders]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
