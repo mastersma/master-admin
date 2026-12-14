@@ -31,7 +31,6 @@ import OrderTracking from '@/components/order/order-tracking';
 import OrderStatusHistory from '@/components/admin/order-status-history';
 import { OrderDateTimeline, SupplierOrderControl, SupplierQueue } from '@/components/admin/supplier-order-ui';
 import ProfitSummary from '@/components/admin/profit-summary';
-import { OrderProfitControl } from '@/components/admin/order-profit-ui';
 import type { SupplierOrder } from '@/lib/supplier-order';
 
 // Per-status left-border accent so an order's state is readable at a glance
@@ -2107,7 +2106,6 @@ function OrderRow({
               <SupplierOrderControl
                 order={order as any}
                 onSaved={onReload}
-                shippedFallback={siteOf(order.id) === 'aruhi' ? <OrderProfitControl order={order as any} onSaved={onReload} /> : null}
               />
             </div>
           </div>

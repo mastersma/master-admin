@@ -2,12 +2,12 @@
 
 import { useMemo, useState } from 'react';
 import { AlertTriangle, ChevronDown, IndianRupee, PiggyBank, ShoppingBag, TrendingDown, TrendingUp, Undo2 } from 'lucide-react';
-import { SHIPPING_COST_COD, SHIPPING_COST_PREPAID, inr, isCodLike } from '@/lib/supplier-order';
+import { DEFAULT_SHIPPING_COST, inr } from '@/lib/supplier-order';
 import { siteOf, storeOf } from '@/lib/store-context';
 
 // Sab orders ka paisa ek jagah: order price, invest, profit, profit % aur RTO loss.
 // Sirf dikhata hai, kuch change nahi karta.
-//  - Invest = cost price + shipping (COD 120 / prepaid 65) + GST
+//  - Invest = cost price + shipping (120 + additional) + GST
 //  - Profit = order price - invest
 //  - RTO = parcel wapas aaya: sale nahi hui, shipping ka paisa loss. Maal wapas aata hai,
 //    isliye cost price loss nahi, "atka hua" maana hai.
@@ -24,7 +24,7 @@ export type ProfitOrder = {
   created_at?: string;
   delivery_status?: string | null;
   cost_price?: number | null;
-  supplier_order?: { cost_price?: number | null } | null;
+  supplier_order?: { cost_price?: number | null; extra_shipping?: number | null } | null;
 };
 
 type Row = {
@@ -33,6 +33,7 @@ type Row = {
   sale: number;
   cost: number;
   ship: number;
+  extra: number;
   gst: number;
   profit: number;
 };
@@ -47,17 +48,18 @@ function toRow(o: ProfitOrder, courier: string): Row | null {
   const hasCost = raw != null && Number.isFinite(Number(raw));
   const cost = hasCost ? Number(raw) : 0;
   const sale = Number(o.total_amount) || 0;
-  const ship = isCodLike(o.payment_method) ? SHIPPING_COST_COD : SHIPPING_COST_PREPAID;
+  const extra = Number(o.supplier_order?.extra_shipping) || 0;
+  const ship = DEFAULT_SHIPPING_COST + extra;
   const gst = Number(o.gst_amount) || 0;
 
-  if (rto) return { o, kind: 'rto', sale, cost, ship, gst: 0, profit: -ship };
-  if (!hasCost) return { o, kind: 'missing', sale, cost: 0, ship, gst, profit: 0 };
-  return { o, kind: 'ok', sale, cost, ship, gst, profit: sale - cost - ship - gst };
+  if (rto) return { o, kind: 'rto', sale, cost, ship, extra, gst: 0, profit: -ship };
+  if (!hasCost) return { o, kind: 'missing', sale, cost: 0, ship, extra, gst, profit: 0 };
+  return { o, kind: 'ok', sale, cost, ship, extra, gst, profit: sale - cost - ship - gst };
 }
 
 export function summarise(rows: Row[]) {
   const t = {
-    orders: 0, sale: 0, cost: 0, ship: 0, gst: 0, profit: 0,
+    orders: 0, sale: 0, cost: 0, ship: 0, extra: 0, gst: 0, profit: 0,
     deliveredProfit: 0, deliveredCount: 0,
     rtoCount: 0, rtoLoss: 0, rtoStock: 0,
     missingCount: 0, missingSale: 0,
@@ -75,6 +77,7 @@ export function summarise(rows: Row[]) {
       t.sale += r.sale;
       t.cost += r.cost;
       t.ship += r.ship;
+      t.extra += r.extra;
       t.gst += r.gst;
       t.profit += r.profit;
       if (r.o.status === 'delivered') {
@@ -207,7 +210,8 @@ export default function ProfitSummary({
           </Tile>
           <Tile icon={<IndianRupee className="h-4 w-4" />} tone="bg-amber-100 text-amber-800" label="Ab tak invest" value={inr(t.invest)}>
             <Line label="Cost price" value={inr(t.cost)} />
-            <Line label="Shipping" value={inr(t.ship)} />
+            <Line label="Shipping" value={inr(t.ship - t.extra)} />
+            {t.extra > 0 && <Line label="Additional shipping" value={inr(t.extra)} />}
             <Line label="GST" value={inr(t.gst)} />
             {t.rtoCount > 0 && <Line label="RTO (maal + shipping)" value={inr(t.rtoStock + t.rtoLoss)} />}
           </Tile>
@@ -308,7 +312,10 @@ export default function ProfitSummary({
                           </td>
                           <td className={`px-3 py-2 text-right ${rto ? 'text-muted-foreground line-through' : ''}`}>{inr(r.sale)}</td>
                           <td className="px-3 py-2 text-right">{inr(r.cost)}</td>
-                          <td className="px-3 py-2 text-right">{inr(r.ship)}</td>
+                          <td className="px-3 py-2 text-right">
+                            {inr(r.ship)}
+                            {r.extra > 0 && <span className="block text-[10px] text-muted-foreground">+{inr(r.extra)} extra</span>}
+                          </td>
                           <td className="px-3 py-2 text-right">{inr(r.gst)}</td>
                           <td className={`px-3 py-2 text-right font-bold ${money(r.profit)}`}>{inr(r.profit)}</td>
                           <td className={`px-3 py-2 text-right ${money(r.profit)}`}>{base > 0 ? pct((r.profit / base) * 100) : '—'}</td>
@@ -323,7 +330,7 @@ export default function ProfitSummary({
         )}
 
         <p className="text-[10px] leading-relaxed text-muted-foreground">
-          Hisab: invest = cost price + shipping (COD ₹{SHIPPING_COST_COD}, prepaid ₹{SHIPPING_COST_PREPAID}) + GST. RTO me sirf shipping loss maana hai, maal wapas aata hai. Cancel, fail aur refund hue orders ginti me nahi.
+          Hisab: invest = cost price + shipping (har order ₹{DEFAULT_SHIPPING_COST}, upar se jo additional dala ho) + GST. RTO me sirf shipping loss maana hai, maal wapas aata hai. Cancel, fail aur refund hue orders ginti me nahi.
         </p>
       </div>
     </section>

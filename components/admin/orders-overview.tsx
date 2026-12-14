@@ -7,7 +7,6 @@ import { Input } from '@/components/ui/input';
 import { formatINR } from '@/lib/format';
 import { siteOf } from '@/lib/store-context';
 import { SupplierOrderControl, SupplierQueue } from '@/components/admin/supplier-order-ui';
-import { OrderProfitControl } from '@/components/admin/order-profit-ui';
 import SalesChart from '@/components/admin/sales-chart';
 import ProfitSummary from '@/components/admin/profit-summary';
 import { ReviewControl, reviewStateOf, type ReviewMap, type ReviewState } from '@/components/admin/review-tracking';
@@ -653,7 +652,6 @@ export default function OrdersOverview({
                   <SupplierOrderControl
                     order={o as any}
                     onSaved={onReload}
-                    shippedFallback={site === 'aruhi' ? <OrderProfitControl order={o as any} onSaved={onReload} /> : null}
                   />
                   {o.status === 'delivered' && (
                     <ReviewControl orderId={o.id} row={reviewMap[o.id]} whatsapp={renderReviewAction?.(o.id)} />
