@@ -443,6 +443,9 @@ export default function OrdersOverview({
           <button type="button" className={`${chipBase} ${stepFilter === 'all' && !todayOnly ? chipOn : chipOff}`} onClick={() => { setStepFilter('all'); setTodayOnly(false); }}>
             Sab orders
           </button>
+          <button type="button" className={`${chipBase} ${stepFilter === 'transit' ? chipOn : chipOff}`} onClick={() => setStepFilter(stepFilter === 'transit' ? 'all' : 'transit')}>
+            Raaste me ({counts.transit})
+          </button>
           <button type="button" className={`${chipBase} ${stepFilter === 'payment' ? chipOn : chipOff}`} onClick={() => setStepFilter(stepFilter === 'payment' ? 'all' : 'payment')}>
             Payment baaki ({counts.payment})
           </button>
