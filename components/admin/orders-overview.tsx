@@ -437,7 +437,10 @@ export default function OrdersOverview({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className={`${chipBase} ${stepFilter === 'all' ? chipOn : chipOff}`} onClick={() => setStepFilter('all')}>
+          <button type="button" className={`${chipBase} ${todayOnly ? chipOn : chipOff}`} onClick={() => { setTodayOnly(!todayOnly); setLimit(PAGE); }}>
+            Aaj ke orders ({sale.count})
+          </button>
+          <button type="button" className={`${chipBase} ${stepFilter === 'all' && !todayOnly ? chipOn : chipOff}`} onClick={() => { setStepFilter('all'); setTodayOnly(false); }}>
             Sab orders
           </button>
           <button type="button" className={`${chipBase} ${stepFilter === 'payment' ? chipOn : chipOff}`} onClick={() => setStepFilter(stepFilter === 'payment' ? 'all' : 'payment')}>
