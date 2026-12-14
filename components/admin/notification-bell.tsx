@@ -36,6 +36,8 @@ export default function NotificationBell() {
   const [problems, setProblems] = useState<string[]>([]);
   const [open, setOpen] = useState(false);
   const [store, setStore] = useState('all');
+  // "Aaj" tab: sirf aaj aaye naye orders
+  const [todayOnly, setTodayOnly] = useState(false);
   const [seen, setSeen] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -125,7 +127,16 @@ export default function NotificationBell() {
   };
 
   const stores = Array.from(new Map(items.map((n) => [n.siteId, n.siteName])).entries());
-  const shown = items.filter((n) => store === 'all' || n.siteId === store);
+  const isTodayOrder = (n: Item) => {
+    const t = new Date(n.created_at);
+    if (Number.isNaN(t.getTime())) return false;
+    const now = new Date();
+    const sameDay =
+      t.getFullYear() === now.getFullYear() && t.getMonth() === now.getMonth() && t.getDate() === now.getDate();
+    return sameDay && (n.type === 'order' || /new order/i.test(n.title));
+  };
+  const todayCount = items.filter(isTodayOrder).length;
+  const shown = items.filter((n) => (store === 'all' || n.siteId === store) && (!todayOnly || isTodayOrder(n)));
 
   return (
     <div ref={box} className="relative">
@@ -154,10 +165,17 @@ export default function NotificationBell() {
           <div className="flex flex-wrap gap-1.5 border-b border-border px-4 py-2">
             <button
               type="button"
-              onClick={() => setStore('all')}
-              className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${store === 'all' ? 'border-primary bg-primary text-primary-foreground' : 'border-border hover:bg-muted'}`}
+              onClick={() => { setStore('all'); setTodayOnly(false); }}
+              className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${store === 'all' && !todayOnly ? 'border-primary bg-primary text-primary-foreground' : 'border-border hover:bg-muted'}`}
             >
               Sab
+            </button>
+            <button
+              type="button"
+              onClick={() => setTodayOnly(!todayOnly)}
+              className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${todayOnly ? 'border-primary bg-primary text-primary-foreground' : 'border-border hover:bg-muted'}`}
+            >
+              Aaj ({todayCount})
             </button>
             {stores.map(([id, name]) => (
               <button
@@ -180,7 +198,7 @@ export default function NotificationBell() {
 
           <ul className="max-h-[60vh] overflow-y-auto sm:max-h-[420px]">
             {shown.length === 0 ? (
-              <li className="px-4 py-8 text-center text-sm text-muted-foreground">Abhi koi notification nahi hai.</li>
+              <li className="px-4 py-8 text-center text-sm text-muted-foreground">{todayOnly ? 'Aaj abhi tak koi order nahi aaya.' : 'Abhi koi notification nahi hai.'}</li>
             ) : (
               shown.map((n) => {
                 const isNew = seen !== null && Date.parse(n.created_at) > seen;
