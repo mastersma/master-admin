@@ -13,6 +13,7 @@ const ALLOWED: [string, RegExp][] = [
   ["PATCH", new RegExp(`^admin/orders/${ID}$`)],
   ["GET POST PATCH PUT DELETE", new RegExp(`^admin/orders/${ID}/(cod|cod-confirmation|supplier-order|delivery-test|preview-email)$`)],
   ["POST", new RegExp(`^admin/orders/${ID}/(request-online-payment|revert-to-cod)$`)],
+  ["PUT", new RegExp(`^admin/orders/${ID}/cost-price$`)],
   ["GET", new RegExp(`^admin/orders/${ID}/(payment-request-events|review-link|status-history)$`)],
   ["POST", /^admin\/delhivery\/(create-shipment|rate-estimate)$/],
   ["GET", /^admin\/international$/],

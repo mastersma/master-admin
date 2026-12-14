@@ -30,6 +30,7 @@ import { useAdminFocus } from './use-admin-focus';
 import OrderTracking from '@/components/order/order-tracking';
 import OrderStatusHistory from '@/components/admin/order-status-history';
 import { OrderDateTimeline, SupplierOrderControl, SupplierQueue } from '@/components/admin/supplier-order-ui';
+import { OrderProfitControl } from '@/components/admin/order-profit-ui';
 import type { SupplierOrder } from '@/lib/supplier-order';
 
 // Per-status left-border accent so an order's state is readable at a glance
@@ -2101,6 +2102,7 @@ function OrderRow({
                 </div>
               )}
               {siteOf(order.id) !== 'aruhi' && <SupplierOrderControl order={order as any} onSaved={onReload} />}
+              {siteOf(order.id) === 'aruhi' && <OrderProfitControl order={order as any} onSaved={onReload} />}
             </div>
           </div>
         </td>
