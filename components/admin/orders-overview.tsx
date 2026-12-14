@@ -68,7 +68,6 @@ export function ago(iso?: string): string {
 
 // Order ab kis step par hai aur agla kaam kya hai.
 export function getStep(o: OverviewOrder): Step {
-  const site = siteOf(o.id);
   const waitDays = daysSince(o.created_at);
 
   if (o.status === 'cancelled' || o.status === 'failed') {
@@ -95,7 +94,7 @@ export function getStep(o: OverviewOrder): Step {
   if (isCod && !o.cod_confirmed_at) {
     return { key: 'cod', chip: 'COD confirm baaki', tone: 'amber', action: 'COD confirm karein', late: false, rank: 1 };
   }
-  if (site !== 'aruhi' && !o.supplier_order) {
+  if (!o.supplier_order) {
     return { key: 'supplier', chip: 'Supplier order baaki', tone: 'amber', action: 'Supplier order likhein', late: false, rank: 2 };
   }
   const late = waitDays >= 2;
@@ -226,7 +225,7 @@ export default function OrdersOverview({
   const [todayOnly, setTodayOnly] = useState(false);
   // "RTO" tab: courier ne parcel wapas bhej diya (Return to Origin)
   const [rtoOnly, setRtoOnly] = useState(false);
-  // "Supplier ko order ho gaya" tab: supplier ko order de diya, order abhi poora (delivered/cancel) nahi hua. Aruhi ka apna maal hai, isliye alag.
+  // "Supplier ko order ho gaya" tab: supplier ko order de diya, order abhi poora (delivered/cancel) nahi hua.
   const [supplierDone, setSupplierDone] = useState(false);
   // Review tabs: delivered orders me review baaki / WhatsApp bheja / review mil gaya
   const [reviewTab, setReviewTab] = useState<ReviewState | null>(null);
@@ -249,7 +248,7 @@ export default function OrdersOverview({
     return c;
   }, [orders, reviewMap]);
   const isSupplierDone = (o: OverviewOrder) =>
-    siteOf(o.id) !== 'aruhi' && !!o.supplier_order && !['delivered', 'cancelled', 'failed'].includes(o.status);
+    !!o.supplier_order && !['delivered', 'cancelled', 'failed'].includes(o.status);
   const supplierDoneCount = useMemo(() => orders.filter(isSupplierDone).length, [orders]); // eslint-disable-line react-hooks/exhaustive-deps
   const isRto = (o: OverviewOrder) =>
     o.status !== 'delivered' && o.status !== 'cancelled' && o.status !== 'failed' && /\brto\b|^returned?\b/i.test(courierStatus[o.id] ?? '');
@@ -455,8 +454,8 @@ export default function OrdersOverview({
         </div>
       </section>
 
-      {/* Supplier ko order ho gaya, ship baaki (Aruhi me ye feature nahi hai) */}
-      <SupplierQueue orders={orders.filter((o) => siteOf(o.id) !== 'aruhi') as any} onOpen={onDetails} />
+      {/* Supplier ko order ho gaya, ship baaki */}
+      <SupplierQueue orders={orders as any} onOpen={onDetails} />
 
       {/* Search + filters */}
       <section className="grid gap-3">
@@ -647,8 +646,11 @@ export default function OrdersOverview({
 
                 <div>
                   <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold ${TONE_CLASS[s.tone]}`}>{s.chip}</span>
-                  {site !== 'aruhi' && <SupplierOrderControl order={o as any} onSaved={onReload} />}
-                  {site === 'aruhi' && <OrderProfitControl order={o as any} onSaved={onReload} />}
+                  <SupplierOrderControl
+                    order={o as any}
+                    onSaved={onReload}
+                    shippedFallback={site === 'aruhi' ? <OrderProfitControl order={o as any} onSaved={onReload} /> : null}
+                  />
                   {o.status === 'delivered' && (
                     <ReviewControl orderId={o.id} row={reviewMap[o.id]} whatsapp={renderReviewAction?.(o.id)} />
                   )}

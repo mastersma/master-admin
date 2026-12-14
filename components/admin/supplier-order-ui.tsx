@@ -28,6 +28,8 @@ export interface SupplierUiOrder {
   shipping_address?: any;
   items: any[];
   supplier_order?: SupplierOrder | null;
+  /** Aruhi: cost price saved on the order itself, before the supplier form existed */
+  cost_price?: number | null;
   tracking_number?: string | null;
   _shipments?: { created_at: string }[];
   _item_sources?: Record<string, { source_name: string | null; whatsapp_name: string | null; whatsapp_number: string | null }>;
@@ -45,6 +47,8 @@ const SRC_STYLE: Record<SupplierSource, { chip: string; card: string; accent: st
     accent: 'bg-fuchsia-500',
   },
 };
+
+const costOf = (o: SupplierUiOrder) => o.supplier_order?.cost_price ?? o.cost_price;
 
 function shippedAt(o: SupplierUiOrder): Date | null {
   const s = o._shipments?.[0]?.created_at;
@@ -102,7 +106,7 @@ function profitTone(p: SupplierProfit) {
 }
 
 function ProfitBadge({ order, className = '' }: { order: SupplierUiOrder; className?: string }) {
-  const p = computeSupplierProfit(order, order.supplier_order?.cost_price);
+  const p = computeSupplierProfit(order, costOf(order));
   if (!p) return null;
   return (
     <span
@@ -200,7 +204,7 @@ export function OrderDateTimeline({ order }: { order: SupplierUiOrder }) {
 }
 
 // ── Button + popup inside the Product cell ─────────────────────────────────
-export function SupplierOrderControl({ order, onSaved }: { order: SupplierUiOrder; onSaved: () => void }) {
+export function SupplierOrderControl({ order, onSaved, shippedFallback = null }: { order: SupplierUiOrder; onSaved: () => void; shippedFallback?: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const seller = whatsappSeller(order);
   const sup = order.supplier_order;
@@ -208,19 +212,19 @@ export function SupplierOrderControl({ order, onSaved }: { order: SupplierUiOrde
   const [date, setDate] = useState(sup?.ordered_on ?? todayLocalISO());
   const [meeshoId, setMeeshoId] = useState(sup?.meesho_order_id ?? '');
   const [note, setNote] = useState(sup?.note ?? '');
-  const [costPrice, setCostPrice] = useState(sup?.cost_price != null ? String(sup.cost_price) : '');
+  const [costPrice, setCostPrice] = useState(costOf(order) != null ? String(costOf(order)) : '');
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
 
   if (isDead(order)) return null;
-  if (!sup && isLeftQueue(order)) return null; // already shipped, nothing to record
+  if (!sup && isLeftQueue(order)) return <>{shippedFallback}</>; // already shipped, no supplier entry to record
 
   const openDialog = (src?: SupplierSource) => {
     setSource(src ?? sup?.source ?? (seller ? 'whatsapp' : 'meesho'));
     setDate(sup?.ordered_on ?? todayLocalISO());
     setMeeshoId(sup?.meesho_order_id ?? '');
     setNote(sup?.note ?? '');
-    setCostPrice(sup?.cost_price != null ? String(sup.cost_price) : '');
+    setCostPrice(costOf(order) != null ? String(costOf(order)) : '');
     setOpen(true);
   };
 
@@ -261,7 +265,7 @@ export function SupplierOrderControl({ order, onSaved }: { order: SupplierUiOrde
   return (
     <>
       <div className="mt-1.5 flex flex-wrap items-center gap-1">
-        {sup && <ProfitBadge order={order} />}
+        <ProfitBadge order={order} />
         {sup ? (
           <button
             type="button"
@@ -302,7 +306,7 @@ export function SupplierOrderControl({ order, onSaved }: { order: SupplierUiOrde
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Supplier order</DialogTitle>
+            <DialogTitle>Supplier order{storeOf(order.id).name ? ` · ${storeOf(order.id).name}` : ''}</DialogTitle>
             <DialogDescription>Is customer ka product kahan se order kiya, wo yahan save karein.</DialogDescription>
           </DialogHeader>
 
@@ -432,6 +436,9 @@ export function SupplierQueue({ orders, onOpen }: { orders: SupplierUiOrder[]; o
                     <p className="truncate text-sm font-semibold">{item?.product_name || 'Product'}{o.items.length > 1 ? ` +${o.items.length - 1}` : ''}</p>
                     <p className="truncate text-xs text-muted-foreground">{o.customer_name || 'Guest'} · #{o.id.slice(0, 8).toUpperCase()}</p>
                     <div className="mt-1 flex flex-wrap items-center gap-1">
+                      {storeOf(o.id).name && (
+                        <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-white">{storeOf(o.id).name}</span>
+                      )}
                       <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${style.chip}`}>{SUPPLIER_LABEL[sup.source]}</span>
                       {sup.meesho_order_id && <span className="rounded bg-white/80 px-1.5 py-0.5 font-mono text-[10px]">#{sup.meesho_order_id}</span>}
                     </div>
@@ -460,7 +467,7 @@ export function SupplierQueue({ orders, onOpen }: { orders: SupplierUiOrder[]; o
                   </li>
                 </ol>
 
-                {computeSupplierProfit(o, sup.cost_price) && (
+                {computeSupplierProfit(o, costOf(o)) && (
                   <div className="mt-2"><ProfitBadge order={o} className="w-full justify-center py-1 text-xs" /></div>
                 )}
 
