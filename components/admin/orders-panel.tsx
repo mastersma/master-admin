@@ -60,6 +60,7 @@ import CreateShipmentModal, {
 
 import CodConfirmationControls from '@/components/admin/cod-confirmation-controls';
 import OrdersOverview from '@/components/admin/orders-overview';
+import { markReview, useReviewTracking } from '@/components/admin/review-tracking';
 
 type Order = {
   id: string;
@@ -365,6 +366,7 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
   const byStore = useRef<Record<string, Order[]>>({ ...ORDERS_CACHE });
   const [allOrders, setOrders] = useState<Order[]>(() => sortNewest(Object.values(ORDERS_CACHE).flat()));
   const [loading, setLoading] = useState(false);
+  const reviewTracking = useReviewTracking();
   const [courierStatus, setCourierStatus] = useState<Record<string, string>>(() => ({ ...COURIER_STATUS_CACHE }));
   const [storeFilter, setStoreFilter] = useState('all');
   const [problems, setProblems] = useState<string[]>([]);
@@ -867,6 +869,12 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
           stores={stores}
           allOrders={allOrders}
           courierStatus={courierStatus}
+          reviewMap={reviewTracking.map}
+          reviewSetupNeeded={reviewTracking.setupNeeded}
+          renderReviewAction={(id) => {
+            const target = allOrders.find((x) => x.id === id);
+            return target ? <WhatsAppDeliveredButton order={target} /> : null;
+          }}
           orders={orders}
           loading={loading}
           storeFilter={storeFilter}
@@ -1707,6 +1715,11 @@ function WhatsAppDeliveredButton({ order, className = '' }: { order: Order; clas
       if (!url) throw new Error('No valid phone number for WhatsApp');
       if (tab) tab.location.href = url;
       else window.location.href = url;
+      // Review track: "WhatsApp bheja" mark (galat ho to Orders ki list me "Bheja wapas lo" dabayein)
+      markReview(order.id, 'sent').then(
+        () => toast.success('Review "WhatsApp bheja" mark ho gaya'),
+        (e) => toast.error(e instanceof Error ? e.message : 'Review mark save nahi hua')
+      );
     } catch (err) {
       tab?.close();
       toast.error(err instanceof Error ? err.message : 'Could not open WhatsApp');

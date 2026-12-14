@@ -8,6 +8,7 @@ import { formatINR } from '@/lib/format';
 import { siteOf } from '@/lib/store-context';
 import { SupplierOrderControl, SupplierQueue } from '@/components/admin/supplier-order-ui';
 import SalesChart from '@/components/admin/sales-chart';
+import { ReviewControl, reviewStateOf, type ReviewMap, type ReviewState } from '@/components/admin/review-tracking';
 
 // Orders ka saral view: 1) kis store se order aaya, 2) aaj kya karna hai,
 // 3) order list jisme har order ka "abhi kahan hai" aur "agla kaam" saaf dikhe.
@@ -179,6 +180,9 @@ export default function OrdersOverview({
   stores,
   allOrders,
   courierStatus = {},
+  reviewMap = {},
+  reviewSetupNeeded = false,
+  renderReviewAction,
   orders,
   loading,
   storeFilter,
@@ -197,6 +201,10 @@ export default function OrdersOverview({
   allOrders: OverviewOrder[];
   // Order id -> courier ka latest status (live tracking se), RTO pehchanne ke liye
   courierStatus?: Record<string, string>;
+  // Review track: order id -> {WhatsApp bheja kab, review mila kab}
+  reviewMap?: ReviewMap;
+  reviewSetupNeeded?: boolean;
+  renderReviewAction?: (orderId: string) => React.ReactNode;
   orders: OverviewOrder[];
   loading: boolean;
   storeFilter: string;
@@ -217,6 +225,18 @@ export default function OrdersOverview({
   const [todayOnly, setTodayOnly] = useState(false);
   // "RTO" tab: courier ne parcel wapas bhej diya (Return to Origin)
   const [rtoOnly, setRtoOnly] = useState(false);
+  // "Supplier ko order ho gaya" tab: supplier ko order de diya, order abhi poora (delivered/cancel) nahi hua. Aruhi ka apna maal hai, isliye alag.
+  const [supplierDone, setSupplierDone] = useState(false);
+  // Review tabs: delivered orders me review baaki / WhatsApp bheja / review mil gaya
+  const [reviewTab, setReviewTab] = useState<ReviewState | null>(null);
+  const reviewCounts = useMemo(() => {
+    const c: Record<ReviewState, number> = { pending: 0, sent: 0, received: 0 };
+    for (const o of orders) if (o.status === 'delivered') c[reviewStateOf(reviewMap[o.id])] += 1;
+    return c;
+  }, [orders, reviewMap]);
+  const isSupplierDone = (o: OverviewOrder) =>
+    siteOf(o.id) !== 'aruhi' && !!o.supplier_order && !['delivered', 'cancelled', 'failed'].includes(o.status);
+  const supplierDoneCount = useMemo(() => orders.filter(isSupplierDone).length, [orders]); // eslint-disable-line react-hooks/exhaustive-deps
   const isRto = (o: OverviewOrder) =>
     o.status !== 'delivered' && o.status !== 'cancelled' && o.status !== 'failed' && /\brto\b|^returned?\b/i.test(courierStatus[o.id] ?? '');
   const rtoCount = useMemo(() => orders.filter(isRto).length, [orders, courierStatus]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -258,6 +278,8 @@ export default function OrdersOverview({
       .filter(({ o, s }) => {
         if (stepFilter !== 'all' && s.key !== stepFilter) return false;
         if (rtoOnly && !isRto(o)) return false;
+        if (supplierDone && !isSupplierDone(o)) return false;
+        if (reviewTab && !(o.status === 'delivered' && reviewStateOf(reviewMap[o.id]) === reviewTab)) return false;
         if (todayOnly && (!isToday(o.created_at) || o.status === 'cancelled' || o.status === 'failed')) return false;
         if (paymentFilter === 'cod' && o.payment_method !== 'cod') return false;
         if (paymentFilter === 'online' && (o.payment_method === 'cod' || o.payment_method === 'partial')) return false;
@@ -270,7 +292,7 @@ export default function OrdersOverview({
         );
       })
       .sort((a, b) => Date.parse(b.o.created_at ?? '') - Date.parse(a.o.created_at ?? ''));
-  }, [withStep, stepFilter, paymentFilter, searchQuery, todayOnly, rtoOnly, courierStatus]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [withStep, stepFilter, paymentFilter, searchQuery, todayOnly, rtoOnly, supplierDone, reviewTab, reviewMap, courierStatus]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const chipBase = 'rounded-full border px-3 py-1.5 text-xs font-medium transition';
   const chipOn = 'border-primary bg-primary text-primary-foreground';
@@ -449,7 +471,7 @@ export default function OrdersOverview({
           <button type="button" className={`${chipBase} ${todayOnly ? chipOn : chipOff}`} onClick={() => { setTodayOnly(!todayOnly); setLimit(PAGE); }}>
             Aaj ke orders ({sale.count})
           </button>
-          <button type="button" className={`${chipBase} ${stepFilter === 'all' && !todayOnly && !rtoOnly ? chipOn : chipOff}`} onClick={() => { setStepFilter('all'); setTodayOnly(false); setRtoOnly(false); }}>
+          <button type="button" className={`${chipBase} ${stepFilter === 'all' && !todayOnly && !rtoOnly && !supplierDone && !reviewTab ? chipOn : chipOff}`} onClick={() => { setStepFilter('all'); setTodayOnly(false); setRtoOnly(false); setSupplierDone(false); setReviewTab(null); }}>
             Sab orders
           </button>
           <button type="button" className={`${chipBase} ${stepFilter === 'transit' ? chipOn : chipOff}`} onClick={() => setStepFilter(stepFilter === 'transit' ? 'all' : 'transit')}>
@@ -458,11 +480,26 @@ export default function OrdersOverview({
           <button type="button" className={`${chipBase} ${rtoOnly ? chipOn : chipOff}`} onClick={() => { setRtoOnly(!rtoOnly); setLimit(PAGE); }}>
             RTO ({rtoCount})
           </button>
+          <button type="button" className={`${chipBase} ${stepFilter === 'supplier' ? chipOn : chipOff}`} onClick={() => setStepFilter(stepFilter === 'supplier' ? 'all' : 'supplier')}>
+            Supplier order baaki ({counts.supplier})
+          </button>
+          <button type="button" className={`${chipBase} ${supplierDone ? chipOn : chipOff}`} onClick={() => { setSupplierDone(!supplierDone); setLimit(PAGE); }}>
+            Supplier ko order ho gaya ({supplierDoneCount})
+          </button>
           <button type="button" className={`${chipBase} ${stepFilter === 'payment' ? chipOn : chipOff}`} onClick={() => setStepFilter(stepFilter === 'payment' ? 'all' : 'payment')}>
             Payment baaki ({counts.payment})
           </button>
           <button type="button" className={`${chipBase} ${stepFilter === 'done' ? chipOn : chipOff}`} onClick={() => setStepFilter(stepFilter === 'done' ? 'all' : 'done')}>
             Deliver hue ({counts.done})
+          </button>
+          <button type="button" className={`${chipBase} ${reviewTab === 'pending' ? chipOn : chipOff}`} onClick={() => { setReviewTab(reviewTab === 'pending' ? null : 'pending'); setLimit(PAGE); }}>
+            Review baaki ({reviewCounts.pending})
+          </button>
+          <button type="button" className={`${chipBase} ${reviewTab === 'sent' ? chipOn : chipOff}`} onClick={() => { setReviewTab(reviewTab === 'sent' ? null : 'sent'); setLimit(PAGE); }}>
+            WhatsApp review bheja ({reviewCounts.sent})
+          </button>
+          <button type="button" className={`${chipBase} ${reviewTab === 'received' ? chipOn : chipOff}`} onClick={() => { setReviewTab(reviewTab === 'received' ? null : 'received'); setLimit(PAGE); }}>
+            Review mil gaya ({reviewCounts.received})
           </button>
           <span className="mx-1 hidden h-5 w-px bg-border sm:block" />
           <button type="button" className={`${chipBase} ${paymentFilter === 'all' ? chipOn : chipOff}`} onClick={() => setPaymentFilter('all')}>
@@ -475,6 +512,11 @@ export default function OrdersOverview({
             Prepaid
           </button>
         </div>
+        {reviewSetupNeeded && (
+          <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            Review track chalu karne ke liye Supabase me ek baar <b>supabase/order_review_tracking.sql</b> chalana hai. Tab tak review ke mark save nahi honge.
+          </p>
+        )}
         <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
           <span>Rang ka matlab:</span>
           <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-sm bg-amber-400" /> kaam baaki</span>
@@ -594,6 +636,9 @@ export default function OrdersOverview({
                 <div>
                   <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold ${TONE_CLASS[s.tone]}`}>{s.chip}</span>
                   {site !== 'aruhi' && <SupplierOrderControl order={o as any} onSaved={onReload} />}
+                  {o.status === 'delivered' && (
+                    <ReviewControl orderId={o.id} row={reviewMap[o.id]} whatsapp={renderReviewAction?.(o.id)} />
+                  )}
                 </div>
 
                 <div className="flex items-center gap-2">
