@@ -149,6 +149,55 @@ export default function SalesChart({ orders }: { orders: ChartOrder[] }) {
   const kalNum = dayTotal(kal);
   const change = kalNum > 0 ? ((todayNum - kalNum) / kalNum) * 100 : null;
 
+  // Hafta aur 2 mahine ka comparison: abhi ka period vs usse pehle ka barabar period.
+  // (hafta = pichhle 7 din vs uske pehle ke 7 din, 2 mahine = pichhle 60 din vs uske pehle ke 60 din)
+  const periods = useMemo(() => {
+    const dayMs = 86_400_000;
+    const t0 = startOfDay(new Date()).getTime();
+    const sums = (len: number) => {
+      const cur = { count: 0, value: 0 };
+      const prev = { count: 0, value: 0 };
+      for (const o of orders) {
+        if (o.status === 'cancelled' || o.status === 'failed' || !o.created_at) continue;
+        const t = new Date(o.created_at);
+        if (Number.isNaN(t.getTime())) continue;
+        const idx = Math.round((t0 - startOfDay(t).getTime()) / dayMs);
+        if (idx < 0 || idx >= len * 2) continue;
+        const b = idx < len ? cur : prev;
+        b.count += 1;
+        b.value += Number(o.total_amount) || 0;
+      }
+      return { cur, prev };
+    };
+    const pick = (x: { cur: Bucket; prev: Bucket }) => {
+      const c = metric === 'sale' ? x.cur.value : x.cur.count;
+      const p = metric === 'sale' ? x.prev.value : x.prev.count;
+      return { cur: c, prev: p, pct: p > 0 ? ((c - p) / p) * 100 : null };
+    };
+    return { week: pick(sums(7)), months: pick(sums(60)) };
+  }, [orders, metric]);
+
+  const badges: { key: string; label: string; pct: number | null; title: string }[] = [
+    { key: 'kal', label: 'kal se', pct: change, title: `Aaj ${fmt(todayNum)} vs kal ${fmt(kalNum)}` },
+    {
+      key: 'week',
+      label: 'hafte se',
+      pct: periods.week.pct,
+      title: `Pichhle 7 din ${fmt(periods.week.cur)} vs uske pehle ke 7 din ${fmt(periods.week.prev)}`,
+    },
+    {
+      key: '2m',
+      label: '2 mahine se',
+      pct: periods.months.pct,
+      title: `Pichhle 60 din ${fmt(periods.months.cur)} vs uske pehle ke 60 din ${fmt(periods.months.prev)}`,
+    },
+  ];
+
+  // Week: pichhle 7 din (aaj tak) vs us se pehle ke 7 din
+  const weekNow = days.slice(23).reduce((t, d) => t + dayTotal(d), 0);
+  const weekPrev = days.slice(16, 23).reduce((t, d) => t + dayTotal(d), 0);
+  const weekChange = weekPrev > 0 ? ((weekNow - weekPrev) / weekPrev) * 100 : null;
+
   // Label har kuch bars par, taaki bheed na ho
   const labelEvery = range === 7 ? 1 : range === 14 ? 2 : 3;
 
@@ -172,14 +221,18 @@ export default function SalesChart({ orders }: { orders: ChartOrder[] }) {
           <p className="text-sm text-muted-foreground">Aaj ki total sale</p>
           <div className="mt-1 flex flex-wrap items-center gap-3">
             <p className="text-3xl font-bold tracking-tight sm:text-4xl">{headline}</p>
-            {change !== null && (
-              <span
-                className={`rounded-lg px-2.5 py-1 text-sm font-medium ${
-                  change < 0 ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800'
-                }`}
-              >
-                {pctLabel(change)} kal se
-              </span>
+            {badges.map((b) =>
+              b.pct === null ? null : (
+                <span
+                  key={b.key}
+                  title={b.title}
+                  className={`rounded-lg px-2.5 py-1 text-sm font-medium ${
+                    b.pct < 0 ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800'
+                  }`}
+                >
+                  {pctLabel(b.pct)} {b.label}
+                </span>
+              )
             )}
             {todayLines.length > 0 && (
               <ul className="grid gap-0.5 text-xs text-muted-foreground">
