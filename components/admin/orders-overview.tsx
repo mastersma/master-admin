@@ -229,6 +229,19 @@ export default function OrdersOverview({
   const [supplierDone, setSupplierDone] = useState(false);
   // Review tabs: delivered orders me review baaki / WhatsApp bheja / review mil gaya
   const [reviewTab, setReviewTab] = useState<ReviewState | null>(null);
+  // Ek samay me sirf ek tab chalta hai: naya tab dabane par purana band ho jata hai, wahi dubara dabane par "Sab" par wapas.
+  const resetTabs = () => {
+    setStepFilter('all');
+    setTodayOnly(false);
+    setRtoOnly(false);
+    setSupplierDone(false);
+    setReviewTab(null);
+    setLimit(PAGE);
+  };
+  const pickTab = (apply: () => void, isActive: boolean) => {
+    resetTabs();
+    if (!isActive) apply();
+  };
   const reviewCounts = useMemo(() => {
     const c: Record<ReviewState, number> = { pending: 0, sent: 0, received: 0 };
     for (const o of orders) if (o.status === 'delivered') c[reviewStateOf(reviewMap[o.id])] += 1;
@@ -317,9 +330,8 @@ export default function OrdersOverview({
             aria-pressed={todayOnly}
             onClick={() => {
               const next = !todayOnly;
-              setTodayOnly(next);
-              setStepFilter('all');
-              setLimit(PAGE);
+              resetTabs();
+              if (next) setTodayOnly(true);
               if (next) {
                 setTimeout(() => document.getElementById('orders-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
               }
@@ -426,8 +438,7 @@ export default function OrdersOverview({
                 key={c.key}
                 type="button"
                 onClick={() => {
-                  setStepFilter(active ? 'all' : c.key);
-                  setLimit(PAGE);
+                  pickTab(() => setStepFilter(c.key), active);
                 }}
                 aria-pressed={active}
                 className={`rounded-xl border bg-card p-3 text-left transition sm:p-4 ${
@@ -468,37 +479,37 @@ export default function OrdersOverview({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className={`${chipBase} ${todayOnly ? chipOn : chipOff}`} onClick={() => { setTodayOnly(!todayOnly); setLimit(PAGE); }}>
+          <button type="button" className={`${chipBase} ${todayOnly ? chipOn : chipOff}`} onClick={() => pickTab(() => setTodayOnly(true), todayOnly)}>
             Aaj ke orders ({sale.count})
           </button>
-          <button type="button" className={`${chipBase} ${stepFilter === 'all' && !todayOnly && !rtoOnly && !supplierDone && !reviewTab ? chipOn : chipOff}`} onClick={() => { setStepFilter('all'); setTodayOnly(false); setRtoOnly(false); setSupplierDone(false); setReviewTab(null); }}>
+          <button type="button" className={`${chipBase} ${stepFilter === 'all' && !todayOnly && !rtoOnly && !supplierDone && !reviewTab ? chipOn : chipOff}`} onClick={resetTabs}>
             Sab orders
           </button>
-          <button type="button" className={`${chipBase} ${stepFilter === 'transit' ? chipOn : chipOff}`} onClick={() => setStepFilter(stepFilter === 'transit' ? 'all' : 'transit')}>
+          <button type="button" className={`${chipBase} ${stepFilter === 'transit' ? chipOn : chipOff}`} onClick={() => pickTab(() => setStepFilter('transit'), stepFilter === 'transit')}>
             Raaste me ({counts.transit})
           </button>
-          <button type="button" className={`${chipBase} ${rtoOnly ? chipOn : chipOff}`} onClick={() => { setRtoOnly(!rtoOnly); setLimit(PAGE); }}>
+          <button type="button" className={`${chipBase} ${rtoOnly ? chipOn : chipOff}`} onClick={() => pickTab(() => setRtoOnly(true), rtoOnly)}>
             RTO ({rtoCount})
           </button>
-          <button type="button" className={`${chipBase} ${stepFilter === 'supplier' ? chipOn : chipOff}`} onClick={() => setStepFilter(stepFilter === 'supplier' ? 'all' : 'supplier')}>
+          <button type="button" className={`${chipBase} ${stepFilter === 'supplier' ? chipOn : chipOff}`} onClick={() => pickTab(() => setStepFilter('supplier'), stepFilter === 'supplier')}>
             Supplier order baaki ({counts.supplier})
           </button>
-          <button type="button" className={`${chipBase} ${supplierDone ? chipOn : chipOff}`} onClick={() => { setSupplierDone(!supplierDone); setLimit(PAGE); }}>
+          <button type="button" className={`${chipBase} ${supplierDone ? chipOn : chipOff}`} onClick={() => pickTab(() => setSupplierDone(true), supplierDone)}>
             Supplier ko order ho gaya ({supplierDoneCount})
           </button>
-          <button type="button" className={`${chipBase} ${stepFilter === 'payment' ? chipOn : chipOff}`} onClick={() => setStepFilter(stepFilter === 'payment' ? 'all' : 'payment')}>
+          <button type="button" className={`${chipBase} ${stepFilter === 'payment' ? chipOn : chipOff}`} onClick={() => pickTab(() => setStepFilter('payment'), stepFilter === 'payment')}>
             Payment baaki ({counts.payment})
           </button>
-          <button type="button" className={`${chipBase} ${stepFilter === 'done' ? chipOn : chipOff}`} onClick={() => setStepFilter(stepFilter === 'done' ? 'all' : 'done')}>
+          <button type="button" className={`${chipBase} ${stepFilter === 'done' ? chipOn : chipOff}`} onClick={() => pickTab(() => setStepFilter('done'), stepFilter === 'done')}>
             Deliver hue ({counts.done})
           </button>
-          <button type="button" className={`${chipBase} ${reviewTab === 'pending' ? chipOn : chipOff}`} onClick={() => { setReviewTab(reviewTab === 'pending' ? null : 'pending'); setLimit(PAGE); }}>
+          <button type="button" className={`${chipBase} ${reviewTab === 'pending' ? chipOn : chipOff}`} onClick={() => pickTab(() => setReviewTab('pending'), reviewTab === 'pending')}>
             Review baaki ({reviewCounts.pending})
           </button>
-          <button type="button" className={`${chipBase} ${reviewTab === 'sent' ? chipOn : chipOff}`} onClick={() => { setReviewTab(reviewTab === 'sent' ? null : 'sent'); setLimit(PAGE); }}>
+          <button type="button" className={`${chipBase} ${reviewTab === 'sent' ? chipOn : chipOff}`} onClick={() => pickTab(() => setReviewTab('sent'), reviewTab === 'sent')}>
             WhatsApp review bheja ({reviewCounts.sent})
           </button>
-          <button type="button" className={`${chipBase} ${reviewTab === 'received' ? chipOn : chipOff}`} onClick={() => { setReviewTab(reviewTab === 'received' ? null : 'received'); setLimit(PAGE); }}>
+          <button type="button" className={`${chipBase} ${reviewTab === 'received' ? chipOn : chipOff}`} onClick={() => pickTab(() => setReviewTab('received'), reviewTab === 'received')}>
             Review mil gaya ({reviewCounts.received})
           </button>
           <span className="mx-1 hidden h-5 w-px bg-border sm:block" />
