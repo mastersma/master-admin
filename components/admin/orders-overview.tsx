@@ -9,6 +9,7 @@ import { siteOf } from '@/lib/store-context';
 import { SupplierOrderControl, SupplierQueue } from '@/components/admin/supplier-order-ui';
 import { OrderProfitControl } from '@/components/admin/order-profit-ui';
 import SalesChart from '@/components/admin/sales-chart';
+import ProfitSummary from '@/components/admin/profit-summary';
 import { ReviewControl, reviewStateOf, type ReviewMap, type ReviewState } from '@/components/admin/review-tracking';
 
 // Orders ka saral view: 1) kis store se order aaya, 2) aaj kya karna hai,
@@ -453,6 +454,9 @@ export default function OrdersOverview({
           })}
         </div>
       </section>
+
+      {/* Order price, invest, profit, RTO loss */}
+      <ProfitSummary orders={orders as any} courierStatus={courierStatus} onOpen={onDetails} />
 
       {/* Supplier ko order ho gaya, ship baaki */}
       <SupplierQueue orders={orders as any} onOpen={onDetails} />

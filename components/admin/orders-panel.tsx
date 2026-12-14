@@ -30,6 +30,7 @@ import { useAdminFocus } from './use-admin-focus';
 import OrderTracking from '@/components/order/order-tracking';
 import OrderStatusHistory from '@/components/admin/order-status-history';
 import { OrderDateTimeline, SupplierOrderControl, SupplierQueue } from '@/components/admin/supplier-order-ui';
+import ProfitSummary from '@/components/admin/profit-summary';
 import { OrderProfitControl } from '@/components/admin/order-profit-ui';
 import type { SupplierOrder } from '@/lib/supplier-order';
 
@@ -412,7 +413,8 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
   useEffect(() => {
     if (loading || allOrders.length === 0) return;
     const todo = allOrders
-      .filter((o) => o.status === 'shipped' && o.tracking_number && !o.is_international && !AUTO_SYNC_CHECKED.has(o.id))
+      .filter((o) => (o.status === 'shipped' || o.status === 'cancelled') && o.tracking_number && !o.is_international && !AUTO_SYNC_CHECKED.has(o.id))
+      .sort((x, y) => Number(y.status === 'shipped') - Number(x.status === 'shipped'))
       .slice(0, AUTO_SYNC_MAX);
     if (todo.length === 0) return;
     todo.forEach((o) => AUTO_SYNC_CHECKED.add(o.id));
@@ -427,7 +429,7 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
             COURIER_STATUS_CACHE = { ...COURIER_STATUS_CACHE, [o.id]: label };
             setCourierStatus(COURIER_STATUS_CACHE);
           }
-          if (!AUTO_DELIVERED_SYNC || !trackingFullyDelivered(t)) continue;
+          if (!AUTO_DELIVERED_SYNC || o.status !== 'shipped' || !trackingFullyDelivered(t)) continue;
           const res = await fetch(storeApi(o.id, `/admin/orders/${o.id}`), {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
@@ -900,6 +902,7 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
             </Button>
             <span className="text-xs text-muted-foreground">Yahan saare buttons hain (status, invoice, delete, tracking).</span>
           </div>
+      <ProfitSummary orders={orders as any} courierStatus={courierStatus} onOpen={(id) => setSearchQuery(id)} />
       <SupplierQueue orders={orders as any} onOpen={(id) => setSearchQuery(id)} />
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <div className="rounded-lg border border-border/60 bg-card p-3 sm:p-4">
