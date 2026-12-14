@@ -333,13 +333,24 @@ function TrafficSourceBar({ attribution }: { attribution?: OrderAttributionData 
 // Sirf browser ki memory me, kahin save nahi hota; reload par saaf.
 let ORDERS_CACHE: Record<string, Order[]> = {};
 
-// Auto delivered sync: courier ne "Delivered" dikha diya ho to Master order ka status khud 'delivered' kar deta hai.
-// Dhyan: status delivered hone par store apna delivered notification/review message bhej sakta hai.
-// Band karna ho to false kar do. Ek page-load me zyada se zyada AUTO_SYNC_MAX orders check hote hain.
+// Courier status check (sirf padhta hai) + Auto delivered sync.
+// Har shipped order ki Delhivery live tracking ek session me ek baar dekhi jaati hai; isse "RTO" tab bhi banta hai.
+// AUTO_DELIVERED_SYNC = true ho to courier ne Delivered dikhaya hone par Master order ka status khud 'delivered' kar deta hai.
+// Dhyan: status delivered hone par store apna delivered notification/review message bhej sakta hai. Band karna ho to false karo.
 const AUTO_DELIVERED_SYNC = true;
-const AUTO_SYNC_MAX = 12;
+const AUTO_SYNC_MAX = 25;
 const AUTO_SYNC_CHECKED = new Set<string>();
+let COURIER_STATUS_CACHE: Record<string, string> = {};
 const isDeliveredText = (s?: string) => /^delivered$/i.test(String(s ?? '').trim());
+// Courier ki taraf se ek chhota status text (RTO ho to hamesha "RTO")
+function courierStatusText(t: any): string {
+  if (!t || t.international || t.error) return '';
+  const list: string[] = [];
+  if (Array.isArray(t.shipments) && t.shipments.length > 0) for (const s of t.shipments) list.push(String(s?.currentStatus ?? ''));
+  else list.push(String(t.currentStatus ?? ''));
+  const rto = list.find((x) => /\brto\b/i.test(x) || /^returned?\b/i.test(x.trim()));
+  return rto ?? list.find(Boolean) ?? '';
+}
 // Poora order tabhi delivered maana jaye jab saare parcel delivered hon aur koi item baaki na ho.
 function trackingFullyDelivered(t: any): boolean {
   if (!t || t.international) return false;
@@ -354,6 +365,7 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
   const byStore = useRef<Record<string, Order[]>>({ ...ORDERS_CACHE });
   const [allOrders, setOrders] = useState<Order[]>(() => sortNewest(Object.values(ORDERS_CACHE).flat()));
   const [loading, setLoading] = useState(false);
+  const [courierStatus, setCourierStatus] = useState<Record<string, string>>(() => ({ ...COURIER_STATUS_CACHE }));
   const [storeFilter, setStoreFilter] = useState('all');
   const [problems, setProblems] = useState<string[]>([]);
   const orders = useMemo(
@@ -393,9 +405,9 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
     load();
   }, []);
 
-  // Auto delivered sync (upar AUTO_DELIVERED_SYNC dekho). Har order ek session me sirf ek baar check hota hai.
+  // Courier status check + auto delivered sync (upar AUTO_DELIVERED_SYNC dekho). Har order ek session me ek baar.
   useEffect(() => {
-    if (!AUTO_DELIVERED_SYNC || loading || allOrders.length === 0) return;
+    if (loading || allOrders.length === 0) return;
     const todo = allOrders
       .filter((o) => o.status === 'shipped' && o.tracking_number && !o.is_international && !AUTO_SYNC_CHECKED.has(o.id))
       .slice(0, AUTO_SYNC_MAX);
@@ -407,7 +419,12 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
         try {
           const tr = await fetch(storeApi(o.id, `/orders/${o.id}/tracking`), { cache: 'no-store' });
           const t = await tr.json().catch(() => null);
-          if (!trackingFullyDelivered(t)) continue;
+          const label = courierStatusText(t);
+          if (label) {
+            COURIER_STATUS_CACHE = { ...COURIER_STATUS_CACHE, [o.id]: label };
+            setCourierStatus(COURIER_STATUS_CACHE);
+          }
+          if (!AUTO_DELIVERED_SYNC || !trackingFullyDelivered(t)) continue;
           const res = await fetch(storeApi(o.id, `/admin/orders/${o.id}`), {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
@@ -849,6 +866,7 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
         <OrdersOverview
           stores={stores}
           allOrders={allOrders}
+          courierStatus={courierStatus}
           orders={orders}
           loading={loading}
           storeFilter={storeFilter}

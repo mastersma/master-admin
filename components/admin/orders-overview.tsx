@@ -178,6 +178,7 @@ type StoreLite = { id: string; name: string; connected: boolean };
 export default function OrdersOverview({
   stores,
   allOrders,
+  courierStatus = {},
   orders,
   loading,
   storeFilter,
@@ -194,6 +195,8 @@ export default function OrdersOverview({
 }: {
   stores: StoreLite[];
   allOrders: OverviewOrder[];
+  // Order id -> courier ka latest status (live tracking se), RTO pehchanne ke liye
+  courierStatus?: Record<string, string>;
   orders: OverviewOrder[];
   loading: boolean;
   storeFilter: string;
@@ -212,6 +215,11 @@ export default function OrdersOverview({
   const [limit, setLimit] = useState(PAGE);
   // "Aaj ke orders" card par click karne se sirf aaj ke orders dikhte hain
   const [todayOnly, setTodayOnly] = useState(false);
+  // "RTO" tab: courier ne parcel wapas bhej diya (Return to Origin)
+  const [rtoOnly, setRtoOnly] = useState(false);
+  const isRto = (o: OverviewOrder) =>
+    o.status !== 'delivered' && o.status !== 'cancelled' && o.status !== 'failed' && /\brto\b|^returned?\b/i.test(courierStatus[o.id] ?? '');
+  const rtoCount = useMemo(() => orders.filter(isRto).length, [orders, courierStatus]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const withStep = useMemo(() => orders.map((o) => ({ o, s: getStep(o) })), [orders]);
 
@@ -249,6 +257,7 @@ export default function OrdersOverview({
     return withStep
       .filter(({ o, s }) => {
         if (stepFilter !== 'all' && s.key !== stepFilter) return false;
+        if (rtoOnly && !isRto(o)) return false;
         if (todayOnly && (!isToday(o.created_at) || o.status === 'cancelled' || o.status === 'failed')) return false;
         if (paymentFilter === 'cod' && o.payment_method !== 'cod') return false;
         if (paymentFilter === 'online' && (o.payment_method === 'cod' || o.payment_method === 'partial')) return false;
@@ -261,7 +270,7 @@ export default function OrdersOverview({
         );
       })
       .sort((a, b) => Date.parse(b.o.created_at ?? '') - Date.parse(a.o.created_at ?? ''));
-  }, [withStep, stepFilter, paymentFilter, searchQuery, todayOnly]);
+  }, [withStep, stepFilter, paymentFilter, searchQuery, todayOnly, rtoOnly, courierStatus]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const chipBase = 'rounded-full border px-3 py-1.5 text-xs font-medium transition';
   const chipOn = 'border-primary bg-primary text-primary-foreground';
@@ -440,11 +449,14 @@ export default function OrdersOverview({
           <button type="button" className={`${chipBase} ${todayOnly ? chipOn : chipOff}`} onClick={() => { setTodayOnly(!todayOnly); setLimit(PAGE); }}>
             Aaj ke orders ({sale.count})
           </button>
-          <button type="button" className={`${chipBase} ${stepFilter === 'all' && !todayOnly ? chipOn : chipOff}`} onClick={() => { setStepFilter('all'); setTodayOnly(false); }}>
+          <button type="button" className={`${chipBase} ${stepFilter === 'all' && !todayOnly && !rtoOnly ? chipOn : chipOff}`} onClick={() => { setStepFilter('all'); setTodayOnly(false); setRtoOnly(false); }}>
             Sab orders
           </button>
           <button type="button" className={`${chipBase} ${stepFilter === 'transit' ? chipOn : chipOff}`} onClick={() => setStepFilter(stepFilter === 'transit' ? 'all' : 'transit')}>
             Raaste me ({counts.transit})
+          </button>
+          <button type="button" className={`${chipBase} ${rtoOnly ? chipOn : chipOff}`} onClick={() => { setRtoOnly(!rtoOnly); setLimit(PAGE); }}>
+            RTO ({rtoCount})
           </button>
           <button type="button" className={`${chipBase} ${stepFilter === 'payment' ? chipOn : chipOff}`} onClick={() => setStepFilter(stepFilter === 'payment' ? 'all' : 'payment')}>
             Payment baaki ({counts.payment})
