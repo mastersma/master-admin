@@ -57,8 +57,8 @@ function pctLabel(n: number) {
 }
 
 export default function SalesChart({ orders }: { orders: ChartOrder[] }) {
-  const [metric, setMetric] = useState<Metric>('orders');
-  const [range, setRange] = useState<Range>(30);
+  const [metric, setMetric] = useState<Metric>('sale');
+  const [range, setRange] = useState<Range>(7);
   const [active, setActive] = useState<number | null>(null);
 
   const { days, today30, kal, today } = useMemo(() => {
@@ -295,7 +295,8 @@ export default function SalesChart({ orders }: { orders: ChartOrder[] }) {
         <div className="mt-2 flex gap-1 sm:gap-1.5">
           {shown.map((d, i) => {
             const isToday = d === today;
-            const show = isToday || ((shown.length - 1 - i) % labelEvery === 0 && shown.length - 1 - i >= 2);
+            const gap = shown.length - 1 - i;
+            const show = isToday || (gap % labelEvery === 0 && (labelEvery === 1 || gap >= 2));
             return (
               <span key={d.key} className="relative h-4 min-w-0 flex-1 text-[11px] text-muted-foreground">
                 {show && (
