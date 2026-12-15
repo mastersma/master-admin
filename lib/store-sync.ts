@@ -3,6 +3,7 @@
 import { adminCookie, adminSecret, adminSecretName, fetchStore, storeApiUrlName, storeBaseUrl } from "@/lib/store-server";
 import { viewUrl } from "@/lib/r2";
 import { masterService } from "@/lib/supabase/service";
+import { slugify } from "@/lib/product-types";
 
 export type SyncStatus = "synced" | "removed" | "skipped" | "failed";
 export type SiteSyncResult = { siteId: string; siteName: string; status: SyncStatus; message?: string };
@@ -45,6 +46,87 @@ async function mapConcurrent<T, R>(items: T[], limit: number, fn: (item: T) => P
     })
   );
   return out;
+}
+
+type VariantMap = Record<string, { id: string; sizes: Record<string, string> }>;
+
+// Naye products ke color variants store me banata/update karta hai. Har store ke apne slug.
+// Store ki variant id yaad rakhta hai (sync_map.variant_map), taaki dobara sync me duplicate na bane.
+async function syncVariants(
+  ctx: { base: string; secret: string; siteId: string; productId: string; storeProductId: string; sku: string | null; title: string; imageMap: Record<string, string> },
+  saved: VariantMap,
+  onProgress: (map: VariantMap) => Promise<void>,
+): Promise<{ map: VariantMap; error?: string }> {
+  const svc = masterService();
+  const { data: vrows } = await svc.from("product_color_variants").select("id, color, color_hex, images").eq("product_id", ctx.productId).order("sort_order");
+  if (!vrows?.length) return { map: saved };
+  const { data: srows } = await svc.from("product_color_variant_sizes").select("variant_id, size, stock_quantity").in("variant_id", vrows.map((v) => v.id));
+
+  const map: VariantMap = { ...saved };
+  const call = (path: string, method: string, body?: unknown) => storeCall(ctx.base, ctx.secret, path, method, body, 25_000);
+  const fail = (what: string, reply: StoreReply) => ({ map, error: `${what}: ${explain(ctx.siteId, reply)}` });
+
+  try {
+    for (const [i, v] of vrows.entries()) {
+      const images = (v.images as string[]).map((k) => (/^https?:\/\//i.test(k) ? k : ctx.imageMap[k])).filter(Boolean);
+      const sizes = (srows ?? []).filter((z) => z.variant_id === v.id);
+      const known = map[v.id];
+
+      if (!known) {
+        const slug = slugify(`${ctx.title} ${v.color}`);
+        const sku = ctx.sku ? `${ctx.sku}-${slugify(v.color).slice(0, 12).toUpperCase()}` : null;
+        const made = await call("admin/variants", "POST", {
+          productId: ctx.storeProductId, color: v.color, colorHex: v.color_hex, slug, images, sku, isDefault: i === 0,
+        });
+        if (!made.res.ok || !(made.json as { variant?: { id?: string } } | null)?.variant?.id) return fail(`${v.color} variant`, made);
+        const variantId = String((made.json as { variant: { id: string } }).variant.id);
+        map[v.id] = { id: variantId, sizes: {} };
+        await onProgress(map);
+        for (const z of sizes) {
+          const sz = await call("admin/variant-sizes", "POST", { variantId, size: z.size, stockQuantity: z.stock_quantity });
+          const sizeId = (sz.json as { size?: { id?: string } } | null)?.size?.id;
+          if (!sz.res.ok || !sizeId) return fail(`${v.color} ${z.size} stock`, sz);
+          map[v.id].sizes[z.size] = String(sizeId);
+          await onProgress(map);
+        }
+        continue;
+      }
+
+      // Pehle se store me hai: photo/color update (slug nahi badalte, URL wahi rahe)
+      const upd = await call(`admin/variants/${known.id}`, "PATCH", { color: v.color, color_hex: v.color_hex, images });
+      if (!upd.res.ok) return fail(`${v.color} variant`, upd);
+      for (const z of sizes) {
+        const sizeId = known.sizes[z.size];
+        if (sizeId) {
+          const r = await call(`admin/variant-sizes/${sizeId}`, "PATCH", { stock_quantity: z.stock_quantity });
+          if (!r.res.ok) return fail(`${v.color} ${z.size} stock`, r);
+        } else {
+          const r = await call("admin/variant-sizes", "POST", { variantId: known.id, size: z.size, stockQuantity: z.stock_quantity });
+          const sizeId2 = (r.json as { size?: { id?: string } } | null)?.size?.id;
+          if (!r.res.ok || !sizeId2) return fail(`${v.color} ${z.size} stock`, r);
+          known.sizes[z.size] = String(sizeId2);
+        }
+      }
+      for (const [size, sizeId] of Object.entries(known.sizes)) {
+        if (!sizes.some((z) => z.size === size)) {
+          await call(`admin/variant-sizes/${sizeId}`, "DELETE");
+          delete known.sizes[size];
+        }
+      }
+      await onProgress(map);
+    }
+    // Master me hata diye gaye colors store se bhi hatao
+    for (const [masterId, entry] of Object.entries(map)) {
+      if (!vrows.some((v) => v.id === masterId)) {
+        const r = await call(`admin/variants/${entry.id}`, "DELETE");
+        if (!r.res.ok && r.res.status !== 404) return fail("purana variant hatana", r);
+        delete map[masterId];
+      }
+    }
+  } catch (e) {
+    return { map, error: (e as Error).name === "TimeoutError" ? "variants bhejte waqt time out ho gaya." : `variants bhejne me dikkat: ${(e as Error).message}` };
+  }
+  return { map };
 }
 
 export async function syncProductToSite(
@@ -197,6 +279,20 @@ export async function syncProductToSite(
       { onConflict: "product_id,site_id" }
     );
     if (error) return result("failed", `Store me product ban gaya par Master me record save nahi hua: ${error.message}`);
+
+    // Color variants: sirf un naye products ke liye jinme Master me variants bane hain. Purane products ko chhoota nahi.
+    const { count: variantCount } = await svc.from("product_color_variants").select("id", { count: "exact", head: true }).eq("product_id", productId);
+    if (variantCount) {
+      const { data: vm } = await svc.from("sync_map").select("variant_map").eq("product_id", productId).eq("site_id", siteId).maybeSingle();
+      const save = async (map: VariantMap) => { await svc.from("sync_map").update({ variant_map: map }).eq("product_id", productId).eq("site_id", siteId); };
+      const synced = await syncVariants(
+        { base, secret, siteId, productId, storeProductId: newId, sku: product.sku ?? null, title: content.title, imageMap },
+        (vm?.variant_map ?? {}) as VariantMap,
+        save,
+      );
+      await save(synced.map);
+      if (synced.error) return saveFailure(`Product store me gaya par ${synced.error}. Save dobara dabaiye.`);
+    }
     return result("synced");
   } catch (e) {
     const timeout = (e as Error).name === "TimeoutError";

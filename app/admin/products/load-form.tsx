@@ -22,6 +22,7 @@ export async function LoadForm({ id }: { id?: string }) {
     highlights: { net_quantity: "1", country_of_origin: "India" }, images: [], sites: {},
     occasion: "", gender: "female", age_group: "adult", material: "", pattern: "", video_url: "",
     low_stock_threshold: "5", buy_price: "", product_source_id: "", vendor_id: "", in_stock: true,
+    use_variants: false, variants: [],
   };
   if (!id) initial.sizes = "Free Size";
   for (const s of sites.data ?? []) initial.sites[s.id] = { ...emptyContent };
@@ -58,7 +59,23 @@ export async function LoadForm({ id }: { id?: string }) {
         meta_title: text(c.meta_title), meta_description: text(c.meta_description), canonical: text(c.canonical), store_category_id: text(c.store_category_id),
         // Purane products me store ka alag price nahi hota, tab Master wala price dikhao
         price: text(c.price ?? p.price), mrp: text(c.mrp ?? p.mrp),
+        focus_keyword: text(c.focus_keyword),
       };
+    }
+    // Color variants (sirf naye products me hote hain, purane products me khali)
+    const svc = masterService();
+    const vrows = await svc.from("product_color_variants").select("id, color, color_hex, images, sort_order")
+      .eq("product_id", id).order("sort_order");
+    if (vrows.error) return <p className="text-sm text-red-600">Variants load nahi hue: {vrows.error.message}</p>;
+    if (vrows.data?.length) {
+      const vsizes = await svc.from("product_color_variant_sizes").select("variant_id, size, stock_quantity")
+        .in("variant_id", vrows.data.map((v) => v.id));
+      if (vsizes.error) return <p className="text-sm text-red-600">Variants load nahi hue: {vsizes.error.message}</p>;
+      initial.use_variants = true;
+      initial.variants = vrows.data.map((v) => ({
+        key: v.id, id: v.id, color: v.color, color_hex: v.color_hex ?? "", images: v.images ?? [],
+        stock: Object.fromEntries((vsizes.data ?? []).filter((z) => z.variant_id === v.id).map((z) => [z.size, String(z.stock_quantity)])),
+      }));
     }
     for (const l of links.data ?? []) {
       if (initial.sites[l.site_id]) initial.sites[l.site_id].enabled = l.enabled;

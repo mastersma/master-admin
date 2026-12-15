@@ -19,6 +19,17 @@ export type SiteContent = {
   store_category_id: string; // is store ki apni category (store_categories.store_category_id)
   price: string; // is store ka apna selling price
   mrp: string; // is store ka apna MRP (khali ho to price ke barabar)
+  focus_keyword: string; // is store ka target keyword (title, meta, description me aata hai)
+};
+
+// Ek color ka variant: apni photos aur har size ka stock (sirf naye products ke liye)
+export type VariantData = {
+  key: string; // form me pehchaan (naye variant ki bhi)
+  id?: string; // Master DB id
+  color: string;
+  color_hex: string;
+  images: string[]; // product ki photos me se is color ki (R2 keys)
+  stock: Record<string, string>; // size -> stock
 };
 
 export type StoreCategory = { site_id: string; id: string; name: string; slug: string };
@@ -52,11 +63,13 @@ export type ProductData = {
   in_stock: boolean;
   images: string[];
   sites: Record<string, SiteContent>;
+  use_variants: boolean; // color-wise photo aur stock chahiye (naya product)
+  variants: VariantData[];
 };
 
 export const emptyContent: SiteContent = {
   enabled: false, title: "", slug: "", description: "",
-  meta_title: "", meta_description: "", canonical: "", store_category_id: "", price: "", mrp: "",
+  meta_title: "", meta_description: "", canonical: "", store_category_id: "", price: "", mrp: "", focus_keyword: "",
 };
 
 export function slugify(text: string) {

@@ -3,10 +3,10 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Link2, Loader2, Sparkles, Upload, Wand2 } from "lucide-react";
+import { Link2, Loader2, Plus, Sparkles, Trash2, Upload, Wand2 } from "lucide-react";
 import {
   HIGHLIGHT_HINTS, HIGHLIGHT_KEYS, SIZES, emptyContent, slugify,
-  type ProductData, type Site, type SiteContent, type StoreCategory,
+  type ProductData, type Site, type SiteContent, type StoreCategory, type VariantData,
 } from "@/lib/product-types";
 import { createUpload, deleteProduct, saveProduct } from "./actions";
 
@@ -168,7 +168,11 @@ export function ProductForm({
 
   function removePhoto(key: string) {
     setPhotos((p) => p.filter((x) => x.key !== key));
-    set({ images: data.images.filter((x) => x !== key) });
+    setData((d) => ({
+      ...d,
+      images: d.images.filter((x) => x !== key),
+      variants: d.variants.map((v) => ({ ...v, images: v.images.filter((x) => x !== key) })),
+    }));
   }
 
   function makeFirst(key: string) {
@@ -184,6 +188,7 @@ export function ProductForm({
         image,
         notes,
         brand: site.name,
+        focusKeyword: content(site.id).focus_keyword,
         categories: (storeCats(site.id).length ? storeCats(site.id) : categories).map((c) => c.name),
         facts: {
           name: data.name, fabric: data.fabric, origin: data.origin, colors: data.colors,
@@ -205,6 +210,7 @@ export function ProductForm({
       description: text(out.description),
       meta_title: text(out.meta_title),
       meta_description: text(out.meta_description),
+      ...(!content(site.id).focus_keyword.trim() && text(out.focus_keyword) ? { focus_keyword: text(out.focus_keyword) } : {}),
       ...(picked && !content(site.id).store_category_id ? { store_category_id: picked.id } : {}),
     });
     if (fillDetails) {
@@ -313,6 +319,18 @@ export function ProductForm({
   const toggleSize = (size: string) =>
     set({ sizes: (sizes.includes(size) ? sizes.filter((x) => x !== size) : [...sizes, size]).join(", ") });
 
+  // Color variants: naye product me hi (ya jis product me pehle se hain)
+  const canUseVariants = !initial.id || initial.variants.length > 0;
+  const newVariant = (): VariantData => ({ key: crypto.randomUUID(), color: "", color_hex: "", images: [], stock: {} });
+  const setVariant = (key: string, patch: Partial<VariantData>) =>
+    setData((d) => ({ ...d, variants: d.variants.map((v) => (v.key === key ? { ...v, ...patch } : v)) }));
+  const toggleVariantPhoto = (v: VariantData, imageKey: string) =>
+    setVariant(v.key, { images: v.images.includes(imageKey) ? v.images.filter((x) => x !== imageKey) : [...v.images, imageKey] });
+  const variantStock = (v: VariantData) => sizes.reduce((sum, z) => sum + (Number(v.stock[z]) || 0), 0);
+  const totalVariantStock = data.variants.reduce((sum, v) => sum + variantStock(v), 0);
+  const toggleVariants = (on: boolean) =>
+    setData((d) => ({ ...d, use_variants: on, variants: on && !d.variants.length ? [newVariant()] : d.variants }));
+
   const status = (
     <div role="status" className="space-y-2">
       {busy && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{busy}</p>}
@@ -381,7 +399,7 @@ export function ProductForm({
       <div className={panel}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="text-sm font-medium">Store-wise category, price &amp; MRP</p>
+            <p className="text-sm font-medium">Store-wise category, keyword, price &amp; MRP</p>
             <p className={hint}>Upar AI box me store tick kijiye, phir har store ki category (khud ya AI se), price aur MRP bhariye.</p>
           </div>
           <button type="button" disabled={!!busy} onClick={pickAllCategoriesWithAi}
@@ -423,6 +441,10 @@ export function ProductForm({
                     onChange={(e) => setSite(s.id, { mrp: e.target.value })} />
                 </Field>
               </div>
+              <Field label="Focus keyword (title, meta aur description me aayega)">
+                <input className="input" disabled={off} value={sc.focus_keyword} placeholder="e.g. banarasi silk saree (khali ho to AI suggest karega)"
+                  onChange={(e) => setSite(s.id, { focus_keyword: e.target.value })} />
+              </Field>
             </div>
           );
         })}
@@ -466,7 +488,11 @@ export function ProductForm({
       </Field>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Colors (comma-separated)">{input("colors", { placeholder: "Maroon, Gold" })}</Field>
+        <Field label={data.use_variants ? "Colors (variants se automatic)" : "Colors (comma-separated)"}>
+          {data.use_variants
+            ? <input className="input" readOnly value={data.variants.map((v) => v.color.trim()).filter(Boolean).join(", ")} />
+            : input("colors", { placeholder: "Maroon, Gold" })}
+        </Field>
         <div className="grid gap-1.5">
           <p className="text-sm font-medium leading-none">Sizes</p>
           <div className="flex flex-wrap gap-2">
@@ -559,6 +585,81 @@ export function ProductForm({
         </div>
       </div>
 
+      {/* Color variants */}
+      {canUseVariants && (
+        <div className={panel}>
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+            <input type="checkbox" className="h-4 w-4 accent-[hsl(345_60%_28%)]" checked={data.use_variants}
+              disabled={initial.variants.length > 0} onChange={(e) => toggleVariants(e.target.checked)} />
+            Color-wise photo aur stock chahiye (color variants)
+          </label>
+          <p className={hint}>
+            Har color ka alag page, apni photos aur har size ka stock. Pehle upar photos upload kijiye aur sizes chuniye.
+            Ye sirf is naye product ke liye hai, purane products par koi asar nahi.
+          </p>
+          {data.use_variants && (
+            <div className="grid gap-3">
+              {data.variants.map((v, n) => (
+                <div key={v.key} className="grid gap-3 rounded-md border border-border/60 p-3">
+                  <div className="flex flex-wrap items-end gap-3">
+                    <Field label={`Color ${n + 1} *`} className="min-w-[10rem] flex-1">
+                      <input className="input" placeholder="e.g. Maroon" value={v.color}
+                        onChange={(e) => setVariant(v.key, { color: e.target.value })} />
+                    </Field>
+                    <Field label="Swatch (optional)">
+                      <input type="color" className="h-10 w-14 cursor-pointer rounded-md border border-border bg-background p-1"
+                        value={/^#[0-9a-f]{6}$/i.test(v.color_hex) ? v.color_hex : "#7a1f2b"}
+                        onChange={(e) => setVariant(v.key, { color_hex: e.target.value })} />
+                    </Field>
+                    <button type="button" title="Ye color hatao"
+                      onClick={() => setData((d) => ({ ...d, variants: d.variants.filter((x) => x.key !== v.key) }))}
+                      className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-border text-destructive hover:bg-accent">
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <div className="grid gap-1.5">
+                    <p className="text-sm font-medium leading-none">Is color ki photos (upar ki photos me se chuniye)</p>
+                    {data.images.length ? (
+                      <div className="flex flex-wrap gap-2">
+                        {data.images.map((key) => {
+                          const on = v.images.includes(key);
+                          return (
+                            <button key={key} type="button" aria-pressed={on} onClick={() => toggleVariantPhoto(v, key)}
+                              className={`relative overflow-hidden rounded-md border-2 ${on ? "border-primary" : "border-transparent opacity-60"}`}>
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={photos.find((p) => p.key === key)?.url} alt="" crossOrigin="anonymous" className="h-20 w-16 object-cover" />
+                              {on && <span className="absolute right-0.5 top-0.5 rounded bg-primary px-1 text-[10px] text-primary-foreground">✓</span>}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : <p className={hint}>Pehle photos upload kijiye.</p>}
+                  </div>
+                  <div className="grid gap-1.5">
+                    <p className="text-sm font-medium leading-none">Stock (size ke hisaab se)</p>
+                    {sizes.length ? (
+                      <div className="flex flex-wrap gap-3">
+                        {sizes.map((size) => (
+                          <label key={size} className="grid gap-1 text-xs font-medium">
+                            {size}
+                            <input className="input w-24" inputMode="numeric" value={v.stock[size] ?? ""} placeholder="0"
+                              onChange={(e) => setVariant(v.key, { stock: { ...v.stock, [size]: e.target.value } })} />
+                          </label>
+                        ))}
+                      </div>
+                    ) : <p className={hint}>Pehle upar sizes chuniye.</p>}
+                  </div>
+                </div>
+              ))}
+              <button type="button" onClick={() => setData((d) => ({ ...d, variants: [...d.variants, newVariant()] }))}
+                className="inline-flex h-9 w-fit items-center gap-1.5 rounded-md border border-input bg-background px-3 text-sm font-medium hover:bg-accent">
+                <Plus className="h-4 w-4" /> Add color
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Video */}
       <div className="grid gap-2">
         <p className="text-sm font-medium leading-none">Product Video (optional)</p>
@@ -576,7 +677,11 @@ export function ProductForm({
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="Stock quantity *">{input("stock_quantity", { inputMode: "numeric" })}</Field>
+        <Field label={data.use_variants ? "Stock quantity (colors ka jod)" : "Stock quantity *"}>
+          {data.use_variants
+            ? <input className="input" readOnly value={totalVariantStock} />
+            : input("stock_quantity", { inputMode: "numeric" })}
+        </Field>
         <Field label="Low stock alert at">{input("low_stock_threshold", { inputMode: "numeric" })}</Field>
         <Field label="Weight (gram)">{input("weight_grams", { inputMode: "numeric" })}</Field>
       </div>
@@ -622,6 +727,21 @@ export function ProductForm({
             <Field label="Slug * (page address)">
               <input className="input" value={c.slug} onChange={(e) => setSite(tab, { slug: e.target.value })} />
             </Field>
+            {c.focus_keyword.trim() && (() => {
+              const kw = c.focus_keyword.trim().toLowerCase();
+              const has = (t: string) => t.toLowerCase().includes(kw);
+              const early = c.description.toLowerCase().slice(0, 600).includes(kw);
+              const rows: [string, boolean][] = [
+                ["Title", has(c.title)], ["Meta title", has(c.meta_title)],
+                ["Meta description", has(c.meta_description)], ["Description (shuru ke 100 shabd)", early],
+              ];
+              return (
+                <p className={hint}>
+                  Keyword &quot;{c.focus_keyword.trim()}&quot;:{" "}
+                  {rows.map(([label, ok]) => <span key={label} className={`mr-3 ${ok ? "text-green-700" : "text-amber-700"}`}>{ok ? "✓" : "✗"} {label}</span>)}
+                </p>
+              );
+            })()}
             <Field label="Description *">
               <textarea rows={6} className="input" value={c.description} onChange={(e) => setSite(tab, { description: e.target.value })} />
             </Field>

@@ -27,7 +27,7 @@ export async function saveProduct(data: ProductData): Promise<{ error?: string; 
   const supabase = await requireAdmin();
 
   const name = data.name.trim();
-  const stock = Number(data.stock_quantity || 0);
+  let stock = Number(data.stock_quantity || 0);
   const weight = data.weight_grams.trim() ? Number(data.weight_grams) : null;
   const list = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
 
@@ -41,6 +41,34 @@ export async function saveProduct(data: ProductData): Promise<{ error?: string; 
     return { error: "Video link https:// se shuru hona chahiye." };
   }
   if (!name) return { error: "Product ka naam likhiye." };
+
+  // Color variants: har color ki apni photo aur har size ka stock. Total stock inhi ka jod hota hai.
+  const sizeList = list(data.sizes);
+  const variants = data.use_variants
+    ? data.variants.map((v) => ({
+        id: v.id,
+        color: v.color.trim(),
+        color_hex: v.color_hex.trim() || null,
+        images: v.images,
+        sizes: sizeList.map((size) => ({ size, stock_quantity: Number(v.stock[size]?.trim() || 0) })),
+      }))
+    : [];
+  if (data.use_variants) {
+    if (!variants.length) return { error: "Kam se kam ek color variant jodiye, ya variants band kijiye." };
+    if (!sizeList.length) return { error: "Variants ke liye kam se kam ek size chuniye." };
+    const seen = new Set<string>();
+    for (const v of variants) {
+      if (!v.color) return { error: "Har variant ka color likhiye." };
+      if (seen.has(v.color.toLowerCase())) return { error: `Color "${v.color}" do baar hai.` };
+      seen.add(v.color.toLowerCase());
+      if (!v.images.length) return { error: `${v.color}: is color ki kam se kam ek photo chuniye.` };
+      if (v.images.some((k) => !data.images.includes(k))) return { error: `${v.color}: photo product ki photos me nahi hai.` };
+      if (v.sizes.some((z) => !Number.isInteger(z.stock_quantity) || z.stock_quantity < 0)) {
+        return { error: `${v.color}: stock sahi likhiye.` };
+      }
+    }
+    stock = variants.reduce((sum, v) => sum + v.sizes.reduce((a, z) => a + z.stock_quantity, 0), 0);
+  }
   if (!Number.isInteger(stock) || stock < 0) return { error: "Stock sahi likhiye." };
   if (weight !== null && !(Number.isInteger(weight) && weight > 0)) return { error: "Weight gram me likhiye." };
 
@@ -57,6 +85,7 @@ export async function saveProduct(data: ProductData): Promise<{ error?: string; 
       store_category_id: c.store_category_id?.trim() || null,
       price: Number(c.price),
       mrp: c.mrp?.trim() ? Number(c.mrp) : Number(c.price),
+      focus_keyword: c.focus_keyword?.trim() || null,
     }));
 
   if (!enabled.length) return { error: "Kam se kam ek store tick kijiye." };
@@ -107,8 +136,8 @@ export async function saveProduct(data: ProductData): Promise<{ error?: string; 
     category_id: data.category_id || null,
     fabric: data.fabric.trim(),
     origin: data.origin.trim(),
-    colors: list(data.colors),
-    sizes: list(data.sizes),
+    colors: data.use_variants ? variants.map((v) => v.color) : list(data.colors),
+    sizes: sizeList,
     highlights: Object.fromEntries(Object.entries(data.highlights).filter(([, v]) => v.trim())),
     images: data.images,
     stock_quantity: stock,
@@ -190,6 +219,33 @@ export async function saveProduct(data: ProductData): Promise<{ error?: string; 
     }
   }
 
+  if (data.use_variants) {
+    const svc = masterService();
+    const keep: string[] = [];
+    for (const [i, v] of variants.entries()) {
+      const values = { product_id: id, color: v.color, color_hex: v.color_hex, images: v.images, sort_order: i };
+      let variantId = v.id;
+      if (variantId) {
+        const { data: upd, error } = await svc.from("product_color_variants").update(values).eq("id", variantId).eq("product_id", id).select("id");
+        if (error) return fail(error.message);
+        if (!upd.length) variantId = undefined;
+      }
+      if (!variantId) {
+        const { data: created, error } = await svc.from("product_color_variants").insert(values).select("id").single();
+        if (error) return fail(error.message);
+        variantId = created.id as string;
+      }
+      keep.push(variantId);
+      const cleared = await svc.from("product_color_variant_sizes").delete().eq("variant_id", variantId);
+      if (cleared.error) return fail(cleared.error.message);
+      const { error: sizeErr } = await svc.from("product_color_variant_sizes")
+        .insert(v.sizes.map((z) => ({ variant_id: variantId, size: z.size, stock_quantity: z.stock_quantity })));
+      if (sizeErr) return fail(sizeErr.message);
+    }
+    const { error: delErr } = await svc.from("product_color_variants").delete().eq("product_id", id).not("id", "in", `(${keep.join(",")})`);
+    if (delErr) return fail(delErr.message);
+  }
+
   // Store tak bhejna alag step hai (/api/sync-product), form use is id se chalata hai
   return { id };
 }
@@ -214,6 +270,9 @@ export async function deleteProduct(id: string): Promise<{ error?: string }> {
 export async function setStock(id: string, stock: number): Promise<{ error?: string }> {
   const supabase = await requireAdmin();
   if (!Number.isInteger(stock) || stock < 0) return { error: "Stock sahi nahi hai." };
+  const hasVariants = await masterService().from("product_color_variants").select("id", { count: "exact", head: true }).eq("product_id", id);
+  if (hasVariants.error) return { error: hasVariants.error.message };
+  if (hasVariants.count) return { error: "Is product me color-wise stock hai. Product edit karke har color ka stock badliye." };
   const { data, error } = await supabase
     .from("products")
     .update({ stock_quantity: stock, in_stock: stock > 0, updated_at: new Date().toISOString() })
