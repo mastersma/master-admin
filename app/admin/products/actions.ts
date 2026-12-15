@@ -4,6 +4,7 @@ import { randomUUID } from "crypto";
 import { requireAdmin } from "@/lib/auth";
 import { uploadUrl, viewUrl } from "@/lib/r2";
 import { slugify, type ProductData } from "@/lib/product-types";
+import { removeProductFromStores } from "@/lib/store-sync";
 
 export async function createUpload(contentType: string) {
   await requireAdmin();
@@ -21,7 +22,7 @@ export async function createUpload(contentType: string) {
   }
 }
 
-export async function saveProduct(data: ProductData): Promise<{ error?: string }> {
+export async function saveProduct(data: ProductData): Promise<{ error?: string; id?: string }> {
   const supabase = await requireAdmin();
 
   const name = data.name.trim();
@@ -175,19 +176,16 @@ export async function saveProduct(data: ProductData): Promise<{ error?: string }
     }
   }
 
-  return {};
+  // Store tak bhejna alag step hai (/api/sync-product), form use is id se chalata hai
+  return { id };
 }
 
 export async function deleteProduct(id: string): Promise<{ error?: string }> {
   const supabase = await requireAdmin();
 
-  const { data: synced, error } = await supabase
-    .from("sync_map")
-    .select("site_id")
-    .eq("product_id", id)
-    .limit(1);
-  if (error) return { error: error.message };
-  if (synced.length) return { error: "Ye product store me sync ho chuka hai, abhi delete nahi hoga." };
+  // Pehle jin stores me product ja chuka hai wahan se hatao, phir Master se
+  const removed = await removeProductFromStores(id);
+  if (removed.error) return { error: `Store se nahi hata, isliye delete roka: ${removed.error}` };
 
   for (const table of ["product_site_content", "product_sites"]) {
     const res = await supabase.from(table).delete().eq("product_id", id);

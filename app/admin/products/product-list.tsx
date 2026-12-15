@@ -3,14 +3,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, Search } from "lucide-react";
+import { Plus, RefreshCw, Search } from "lucide-react";
 import { Icon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
 import { deleteProduct, setStock } from "./actions";
 
 export type Row = {
   id: string; name: string; sku: string; fabric: string; origin: string; colors: string[];
-  price: number; mrp: number; stock: number; categoryId: string; vendorId: string; source: string; lowStock: number; image: string; sites: string[];
+  price: number; mrp: number; stock: number; categoryId: string; vendorId: string; source: string; lowStock: number; image: string; sites: string[]; sync: Record<string, string>;
 };
 
 const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
@@ -48,13 +48,33 @@ export function ProductList({
   );
   const filtering = !!(q || category || stock || site || vendor);
 
+  // Ek product ko store(s) me bhejo. mode "stock" me sirf stock badalta hai.
+  async function pushToStores(r: Row, mode?: "stock"): Promise<{ error?: string }> {
+    const targets = mode ? r.sites : sites.map((s) => s.id);
+    const failures: string[] = [];
+    for (const siteId of targets) {
+      try {
+        const res = await fetch("/api/sync-product", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ productId: r.id, siteId, mode }),
+        });
+        const out = await res.json().catch(() => ({ status: "failed", message: `server ne jawab nahi diya (${res.status})` }));
+        if (out.status === "failed") failures.push(`${siteName.get(siteId) ?? siteId}: ${out.message}`);
+      } catch {
+        failures.push(`${siteName.get(siteId) ?? siteId}: internet ya server error`);
+      }
+    }
+    return failures.length ? { error: failures.join(" | ") } : {};
+  }
+
   async function act(id: string, action: () => Promise<{ error?: string }>) {
     setBusy(id);
     setError("");
     try {
       const result = await action();
       if (result.error) setError(result.error);
-      else router.refresh();
+      router.refresh(); // fail ho tab bhi, taaki store ka status naya dikhe
     } catch {
       setError("Server se jawab nahi mila.");
     }
@@ -138,7 +158,13 @@ export function ProductList({
                 </Link>
                 <div className="col-span-2 flex flex-wrap gap-1 md:col-span-2">
                   {r.sites.length
-                    ? r.sites.map((id) => <span key={id} className={pill}>{siteName.get(id) ?? id}</span>)
+                    ? r.sites.map((id) => {
+                      const state = r.sync[id] ?? "pending";
+                      const tone = state === "" ? "border-green-600/40 bg-green-50 text-green-800"
+                        : state === "pending" ? "border-amber-500/50 bg-amber-50 text-amber-800" : "border-red-500/50 bg-red-50 text-red-700";
+                      const title = state === "" ? "Store me pahunch gaya" : state === "pending" ? "Abhi store me nahi bheja. Sync dabaiye." : `Fail: ${state}`;
+                      return <span key={id} title={title} className={`${pill} ${tone}`}>{siteName.get(id) ?? id}{state === "" ? " ✓" : state === "pending" ? " …" : " !"}</span>;
+                    })
                     : <span className="text-xs text-stone-400">Koi store nahi</span>}
                 </div>
                 <div className="min-w-0 md:col-span-1">
@@ -154,11 +180,11 @@ export function ProductList({
                 </div>
                 <div className="flex items-center gap-1 md:col-span-2">
                   <button aria-label="Decrease stock" disabled={busy === r.id || r.stock <= 0}
-                    onClick={() => act(r.id, () => setStock(r.id, r.stock - 1))}
+                    onClick={() => act(r.id, async () => { const res = await setStock(r.id, r.stock - 1); return res.error ? res : pushToStores(r, "stock"); })}
                     className="rounded-md border border-border px-2 py-1 text-xs hover:border-primary/50 disabled:opacity-40">−</button>
                   <span className="min-w-8 text-center text-sm font-semibold">{r.stock}</span>
                   <button aria-label="Increase stock" disabled={busy === r.id}
-                    onClick={() => act(r.id, () => setStock(r.id, r.stock + 1))}
+                    onClick={() => act(r.id, async () => { const res = await setStock(r.id, r.stock + 1); return res.error ? res : pushToStores(r, "stock"); })}
                     className="rounded-md border border-border px-2 py-1 text-xs hover:border-primary/50 disabled:opacity-40">+</button>
                   {r.stock <= 0 && <span className="ml-1 rounded-full bg-destructive px-2.5 py-0.5 text-xs font-semibold text-primary-foreground">Out</span>}
                 </div>
@@ -166,6 +192,11 @@ export function ProductList({
                   <Link href={`/admin/products/${r.id}`} aria-label={`Edit ${r.name}`} className="inline-flex h-10 w-10 items-center justify-center rounded-md hover:bg-accent hover:text-accent-foreground">
                     <Icon name="edit" className="h-4 w-4" />
                   </Link>
+                  <button aria-label={`Sync ${r.name} to stores`} title="Stores me bhejo / dobara sync" disabled={busy === r.id}
+                    onClick={() => act(r.id, () => pushToStores(r))}
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-md hover:bg-accent hover:text-accent-foreground">
+                    <RefreshCw className={`h-4 w-4 ${busy === r.id ? "animate-spin" : ""}`} />
+                  </button>
                   <button aria-label={`Delete ${r.name}`} disabled={busy === r.id}
                     onClick={() => { if (confirm(`"${r.name}" delete karein?`)) act(r.id, () => deleteProduct(r.id)); }}
                     className="inline-flex h-10 w-10 items-center justify-center rounded-md text-destructive hover:bg-accent">

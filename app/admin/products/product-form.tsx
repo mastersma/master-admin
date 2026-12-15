@@ -220,13 +220,43 @@ export function ProductForm({
       }
     });
 
-  async function run(label: string, action: () => Promise<{ error?: string }>) {
+  // Master me save hone ke baad har store ko ek-ek request: product store me jata hai
+  async function syncToStores(productId: string): Promise<string[]> {
+    const failures: string[] = [];
+    for (const [i, s] of sites.entries()) {
+      setBusy(`${s.name} me bhej raha hai (${i + 1}/${sites.length}, photo ho to kuch der lagti hai)...`);
+      try {
+        const res = await fetch("/api/sync-product", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ productId, siteId: s.id }),
+        });
+        const out = await res.json().catch(() => ({ status: "failed", message: `server ne jawab nahi diya (${res.status}), time out ho sakta hai.` }));
+        if (out.status === "failed") failures.push(`${s.name}: ${out.message}`);
+      } catch {
+        failures.push(`${s.name}: internet ya server error.`);
+      }
+    }
+    return failures;
+  }
+
+  async function run(label: string, action: () => Promise<{ error?: string; id?: string }>, sync = false) {
     setError("");
     setBusy(label);
     try {
       const result = await action();
       if (result.error) setError(result.error);
       else {
+        if (sync && result.id) {
+          const failures = await syncToStores(result.id);
+          if (failures.length) {
+            // Form wahin rakho (id ke saath), taaki Save dobara dabane se sync phir chale
+            setData((d) => ({ ...d, id: result.id }));
+            setError(`Master me save ho gaya, par ye store me nahi pahuncha. Theek karke dobara Save dabaiye:\n${failures.join("\n")}`);
+            setBusy("");
+            return;
+          }
+        }
         // Next.js purane page ko yaad rakhta hai, isliye naya form khali karo
         if (!data.id) {
           setData(initial);
@@ -251,7 +281,7 @@ export function ProductForm({
   const status = (
     <div role="status" className="space-y-2">
       {busy && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{busy}</p>}
-      {error && <p className="break-words rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {error && <p className="whitespace-pre-line break-words rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
     </div>
   );
 
@@ -264,7 +294,7 @@ export function ProductForm({
     });
 
   return (
-    <form onSubmit={(e) => { e.preventDefault(); run("Save ho raha hai...", () => saveProduct(data)); }}
+    <form onSubmit={(e) => { e.preventDefault(); run("Save ho raha hai...", () => saveProduct(data), true); }}
       className="card grid gap-4 p-4 sm:p-6">
       <p className={hint}>
         {data.id ? "Update the details of this product." : "Fill in the details to add a new product to the catalog."}

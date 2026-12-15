@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { Loading, PageHeader } from "@/components/page-header";
 import { requireAdmin } from "@/lib/auth";
 import { viewUrl } from "@/lib/r2";
+import { masterService } from "@/lib/supabase/service";
 import { ProductList, type Row } from "./product-list";
 
 export default function ProductsPage() {
@@ -37,6 +38,12 @@ async function ProductsContent() {
     );
   }
 
+  // Kaun sa product kis store me pahunch gaya (sirf server padhta hai)
+  const syncRows = await masterService().from("sync_map").select("product_id, site_id, store_product_id, last_error");
+  const syncOf = new Map(
+    (syncRows.data ?? []).map((r) => [`${r.product_id}:${r.site_id}`, r.store_product_id ? "" : r.last_error || "pending"])
+  );
+
   const sourceOf = new Map(
     (sourcing.data ?? []).map((s) => {
       const src = Array.isArray(s.product_sources) ? s.product_sources[0] : s.product_sources;
@@ -62,6 +69,10 @@ async function ProductsContent() {
       // Photo ka link na bane to bhi list dikhni chahiye
       image: p.images?.[0] ? await viewUrl(p.images[0]).catch(() => "") : "",
       sites: (links.data ?? []).filter((l) => l.product_id === p.id).map((l) => l.site_id),
+      // "" = store me pahunch gaya, "pending" = abhi bheja nahi, baaki = error ka karan
+      sync: Object.fromEntries(
+        (links.data ?? []).filter((l) => l.product_id === p.id).map((l) => [l.site_id, syncOf.get(`${p.id}:${l.site_id}`) ?? "pending"])
+      ),
     }))
   );
 
