@@ -27,8 +27,6 @@ export async function saveProduct(data: ProductData): Promise<{ error?: string; 
   const supabase = await requireAdmin();
 
   const name = data.name.trim();
-  const price = Number(data.price);
-  const mrp = data.mrp.trim() ? Number(data.mrp) : price;
   const stock = Number(data.stock_quantity || 0);
   const weight = data.weight_grams.trim() ? Number(data.weight_grams) : null;
   const list = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
@@ -43,8 +41,6 @@ export async function saveProduct(data: ProductData): Promise<{ error?: string; 
     return { error: "Video link https:// se shuru hona chahiye." };
   }
   if (!name) return { error: "Product ka naam likhiye." };
-  if (!(price > 0)) return { error: "Price sahi likhiye." };
-  if (!(mrp >= price)) return { error: "MRP price se kam nahi ho sakta." };
   if (!Number.isInteger(stock) || stock < 0) return { error: "Stock sahi likhiye." };
   if (weight !== null && !(Number.isInteger(weight) && weight > 0)) return { error: "Weight gram me likhiye." };
 
@@ -59,6 +55,8 @@ export async function saveProduct(data: ProductData): Promise<{ error?: string; 
       meta_description: c.meta_description.trim() || c.description.trim().slice(0, 155),
       canonical: c.canonical.trim() || null,
       store_category_id: c.store_category_id?.trim() || null,
+      price: Number(c.price),
+      mrp: c.mrp?.trim() ? Number(c.mrp) : Number(c.price),
     }));
 
   if (!enabled.length) return { error: "Kam se kam ek store tick kijiye." };
@@ -66,7 +64,12 @@ export async function saveProduct(data: ProductData): Promise<{ error?: string; 
     if (!c.title || !c.slug || !c.description) {
       return { error: `${c.site_id}: title, slug aur description teeno bhariye.` };
     }
+    if (!(c.price > 0)) return { error: `${c.site_id}: price sahi likhiye.` };
+    if (!(c.mrp >= c.price)) return { error: `${c.site_id}: MRP price se kam nahi ho sakta.` };
   }
+  // Master me ek base price chahiye (list, margin ke liye): pehle tick kiye store ka price
+  const price = enabled[0].price;
+  const mrp = enabled[0].mrp;
   // Jis store ki categories Master me aa chuki hain, uski category chunna zaroori hai
   const known = await masterService().from("store_categories").select("site_id, store_category_id").in("site_id", enabled.map((c) => c.site_id));
   if (known.error) return { error: `Category check nahi hui: ${known.error.message}` };

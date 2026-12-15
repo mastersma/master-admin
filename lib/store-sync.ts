@@ -144,12 +144,15 @@ export async function syncProductToSite(
     if (failedImages.length) return saveFailure(`Photo store tak nahi pahunchi (${failedImages[0]}). Sync dobara dabaiye.`);
     const images = keys.map((k) => (/^https?:\/\//i.test(k) ? k : imageMap[k])).filter(Boolean);
 
+    // Har store ka apna price/MRP; na ho (purana product) to Master wala
+    const storePrice = Number(content.price ?? product.price);
+    const storeMrp = Number(content.mrp ?? product.mrp ?? storePrice);
     const payload: Record<string, unknown> = {
       name: content.title,
       slug: content.slug,
       description: content.description,
-      price: product.price,
-      mrp: product.mrp ?? product.price,
+      price: storePrice,
+      mrp: storeMrp >= storePrice ? storeMrp : storePrice,
       category_name: categoryName,
       category_id: storeCategoryId,
       fabric: product.fabric,

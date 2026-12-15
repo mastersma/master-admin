@@ -56,6 +56,8 @@ export async function LoadForm({ id }: { id?: string }) {
         enabled: false,
         title: text(c.title), slug: text(c.slug), description: text(c.description),
         meta_title: text(c.meta_title), meta_description: text(c.meta_description), canonical: text(c.canonical), store_category_id: text(c.store_category_id),
+        // Purane products me store ka alag price nahi hota, tab Master wala price dikhao
+        price: text(c.price ?? p.price), mrp: text(c.mrp ?? p.mrp),
       };
     }
     for (const l of links.data ?? []) {

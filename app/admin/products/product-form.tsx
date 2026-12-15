@@ -77,21 +77,32 @@ export function ProductForm({
   const storeCats = (siteId: string) => storeCategories.filter((c) => c.site_id === siteId);
 
   // AI se is store ki category chuno (title/description dekh kar)
-  const pickCategoryWithAi = (siteId: string) =>
+  async function pickCategory(siteId: string) {
+    const c = content(siteId);
+    const res = await fetch("/api/pick-category", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: c.title || data.name, description: c.description || data.description,
+        fabric: data.fabric, pattern: data.pattern, colors: data.colors,
+        categories: storeCats(siteId),
+      }),
+    });
+    const out = await res.json().catch(() => ({ error: `AI ne jawab nahi diya (${res.status}).` }));
+    if (!res.ok) throw new Error(`${sites.find((x) => x.id === siteId)?.name ?? siteId}: ${out.error}`);
+    setSite(siteId, { store_category_id: String(out.id) });
+  }
+
+  const pickCategoryWithAi = (siteId: string) => work("AI category chun raha hai...", () => pickCategory(siteId));
+
+  const pickAllCategoriesWithAi = () =>
     work("AI category chun raha hai...", async () => {
-      const c = content(siteId);
-      const res = await fetch("/api/pick-category", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: c.title || data.name, description: c.description || data.description,
-          fabric: data.fabric, pattern: data.pattern, colors: data.colors,
-          categories: storeCats(siteId),
-        }),
-      });
-      const out = await res.json().catch(() => ({ error: `AI ne jawab nahi diya (${res.status}).` }));
-      if (!res.ok) throw new Error(out.error);
-      setSite(siteId, { store_category_id: String(out.id) });
+      const targets = sites.filter((s) => content(s.id).enabled && storeCats(s.id).length);
+      if (!targets.length) throw new Error("Pehle store tick kijiye (aur Categories page par sync karwaiye).");
+      for (const [i, s] of targets.entries()) {
+        setBusy(`AI ${s.name} ki category chun raha hai (${i + 1}/${targets.length})...`);
+        await pickCategory(s.id);
+      }
     });
 
   const setSite = (id: string, patch: Partial<SiteContent>) =>
@@ -297,7 +308,7 @@ export function ProductForm({
     setBusy("");
   }
 
-  const margin = Number(data.price) - Number(data.buy_price);
+  const buy = Number(data.buy_price);
   const sizes = data.sizes.split(",").map((x) => x.trim()).filter(Boolean);
   const toggleSize = (size: string) =>
     set({ sizes: (sizes.includes(size) ? sizes.filter((x) => x !== size) : [...sizes, size]).join(", ") });
@@ -366,15 +377,55 @@ export function ProductForm({
         </Field>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="Category *">
-          <select className="input" value={data.category_id} onChange={(e) => set({ category_id: e.target.value })}>
-            <option value="">No category</option>
-            {categories.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-          </select>
-        </Field>
-        <Field label="Price (₹) *">{input("price", { inputMode: "decimal" })}</Field>
-        <Field label="MRP (₹, optional)">{input("mrp", { inputMode: "decimal" })}</Field>
+      {/* Har store ki apni category, price aur MRP */}
+      <div className={panel}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-sm font-medium">Store-wise category, price &amp; MRP</p>
+            <p className={hint}>Upar AI box me store tick kijiye, phir har store ki category (khud ya AI se), price aur MRP bhariye.</p>
+          </div>
+          <button type="button" disabled={!!busy} onClick={pickAllCategoriesWithAi}
+            className="inline-flex h-9 items-center gap-2 rounded-md border border-primary/40 bg-background px-3 text-sm font-medium text-primary hover:bg-accent disabled:opacity-50">
+            <Wand2 className="h-4 w-4" /> AI se sabhi category chuno
+          </button>
+        </div>
+        {sites.map((s) => {
+          const sc = content(s.id);
+          const cats = storeCats(s.id);
+          const off = !sc.enabled;
+          return (
+            <div key={s.id} className={`grid gap-3 rounded-md border border-border/60 p-3 ${off ? "opacity-50" : ""}`}>
+              <p className="text-sm font-semibold">{s.name} {off && <span className="font-normal text-muted-foreground">(tick nahi kiya)</span>}</p>
+              <div className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr]">
+                <Field label="Category *">
+                  {cats.length ? (
+                    <div className="flex gap-2">
+                      <select className="input min-w-0 flex-1" disabled={off} value={sc.store_category_id}
+                        onChange={(e) => setSite(s.id, { store_category_id: e.target.value })}>
+                        <option value="">Category chuniye</option>
+                        {cats.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.slug})</option>)}
+                      </select>
+                      <button type="button" title="AI se category chuno" disabled={!!busy || off} onClick={() => pickCategoryWithAi(s.id)}
+                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-primary/40 bg-background text-primary hover:bg-accent disabled:opacity-50">
+                        <Wand2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ) : (
+                    <p className={hint}>Categories abhi Master me nahi aayi. Categories page par “Stores se sync karo” dabaiye.</p>
+                  )}
+                </Field>
+                <Field label="Price (₹) *">
+                  <input className="input" inputMode="decimal" disabled={off} value={sc.price}
+                    onChange={(e) => setSite(s.id, { price: e.target.value })} />
+                </Field>
+                <Field label="MRP (₹, optional)">
+                  <input className="input" inputMode="decimal" disabled={off} value={sc.mrp}
+                    onChange={(e) => setSite(s.id, { mrp: e.target.value })} />
+                </Field>
+              </div>
+            </div>
+          );
+        })}
       </div>
 
       <div className={panel}>
@@ -394,11 +445,14 @@ export function ProductForm({
           </Field>
           <Field label="Buy price (₹)">{input("buy_price", { inputMode: "decimal" })}</Field>
         </div>
-        {data.buy_price && data.price && Number.isFinite(margin) && (
-          <p className={`text-sm font-semibold ${margin < 0 ? "text-destructive" : "text-green-700"}`}>
-            Margin ₹{margin.toLocaleString("en-IN")} (before shipping and payment charges)
-          </p>
-        )}
+        {data.buy_price && Number.isFinite(buy) && sites.filter((s) => content(s.id).enabled && Number(content(s.id).price) > 0).map((s) => {
+          const margin = Number(content(s.id).price) - buy;
+          return (
+            <p key={s.id} className={`text-sm font-semibold ${margin < 0 ? "text-destructive" : "text-green-700"}`}>
+              {s.name}: Margin ₹{margin.toLocaleString("en-IN")} (before shipping and payment charges)
+            </p>
+          );
+        })}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -567,23 +621,6 @@ export function ProductForm({
             </Field>
             <Field label="Slug * (page address)">
               <input className="input" value={c.slug} onChange={(e) => setSite(tab, { slug: e.target.value })} />
-            </Field>
-            <Field label={`${site.name} ki category *`}>
-              {storeCats(tab).length ? (
-                <div className="flex flex-wrap gap-2">
-                  <select className="input min-w-0 flex-1" value={c.store_category_id}
-                    onChange={(e) => setSite(tab, { store_category_id: e.target.value })}>
-                    <option value="">Category chuniye</option>
-                    {storeCats(tab).map((x) => <option key={x.id} value={x.id}>{x.name} ({x.slug})</option>)}
-                  </select>
-                  <button type="button" disabled={!!busy} onClick={() => pickCategoryWithAi(tab)}
-                    className="inline-flex h-10 items-center gap-2 rounded-md border border-primary/40 bg-background px-3 text-sm font-medium text-primary hover:bg-accent disabled:opacity-50">
-                    <Wand2 className="h-4 w-4" /> AI se chuno
-                  </button>
-                </div>
-              ) : (
-                <p className={hint}>Is store ki categories abhi Master me nahi aayi. Categories page par “Stores se sync karo” dabaiye.</p>
-              )}
             </Field>
             <Field label="Description *">
               <textarea rows={6} className="input" value={c.description} onChange={(e) => setSite(tab, { description: e.target.value })} />
