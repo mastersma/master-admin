@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { viewUrl } from "@/lib/r2";
-import { emptyContent, type ProductData } from "@/lib/product-types";
+import { emptyContent, type ProductData, type StoreCategory } from "@/lib/product-types";
+import { masterService } from "@/lib/supabase/service";
 import { ProductForm } from "./product-form";
 
 export async function LoadForm({ id }: { id?: string }) {
@@ -54,13 +55,18 @@ export async function LoadForm({ id }: { id?: string }) {
       initial.sites[c.site_id] = {
         enabled: false,
         title: text(c.title), slug: text(c.slug), description: text(c.description),
-        meta_title: text(c.meta_title), meta_description: text(c.meta_description), canonical: text(c.canonical),
+        meta_title: text(c.meta_title), meta_description: text(c.meta_description), canonical: text(c.canonical), store_category_id: text(c.store_category_id),
       };
     }
     for (const l of links.data ?? []) {
       if (initial.sites[l.site_id]) initial.sites[l.site_id].enabled = l.enabled;
     }
   }
+
+  const storeCats = await masterService().from("store_categories").select("site_id, store_category_id, name, slug").order("name");
+  const storeCategories: StoreCategory[] = (storeCats.data ?? []).map((c) => ({
+    site_id: c.site_id, id: c.store_category_id, name: c.name, slug: c.slug,
+  }));
 
   let photos: { key: string; url: string }[] = [];
   let videoPreview = "";
@@ -72,7 +78,7 @@ export async function LoadForm({ id }: { id?: string }) {
   }
 
   return (
-    <ProductForm key={id ?? "new"} initial={initial} sites={sites.data ?? []}
+    <ProductForm key={id ?? "new"} initial={initial} sites={sites.data ?? []} storeCategories={storeCategories}
       categories={categories.data ?? []}
       vendors={(vendors.data ?? []).map((v) => ({ id: v.id, name: v.business_name }))}
       sources={sources.data ?? []} photos={photos} videoPreview={videoPreview} />

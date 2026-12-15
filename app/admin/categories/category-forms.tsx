@@ -50,7 +50,7 @@ export function CategoryList({ rows }: { rows: Row[] }) {
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <PageHeader title="Categories" subtitle={`${rows.length} categories`} />
+        <PageHeader title="Master ki apni categories" subtitle={`${rows.length} categories (store me nahi jaati, sirf Master filter ke liye)`} />
         <button className="btn mb-6 w-full sm:w-auto" onClick={() => open({ name: "", slug: "", description: "" })}>
           + Add Category
         </button>

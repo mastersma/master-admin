@@ -16,7 +16,10 @@ export type SiteContent = {
   meta_title: string;
   meta_description: string;
   canonical: string;
+  store_category_id: string; // is store ki apni category (store_categories.store_category_id)
 };
+
+export type StoreCategory = { site_id: string; id: string; name: string; slug: string };
 
 export type ProductData = {
   id?: string;
@@ -51,7 +54,7 @@ export type ProductData = {
 
 export const emptyContent: SiteContent = {
   enabled: false, title: "", slug: "", description: "",
-  meta_title: "", meta_description: "", canonical: "",
+  meta_title: "", meta_description: "", canonical: "", store_category_id: "",
 };
 
 export function slugify(text: string) {

@@ -7,7 +7,8 @@ import { masterService } from "@/lib/supabase/service";
 export type SyncStatus = "synced" | "removed" | "skipped" | "failed";
 export type SiteSyncResult = { siteId: string; siteName: string; status: SyncStatus; message?: string };
 
-type StoreJson = { error?: string; url?: string; product?: { id?: string | number } } | null;
+type StoreCategory = { id: string | number; name: string; slug: string; description?: string | null };
+type StoreJson = { error?: string; url?: string; product?: { id?: string | number }; categories?: StoreCategory[] } | null;
 type StoreReply = { res: Response; json: StoreJson };
 
 async function storeCall(base: string, secret: string, path: string, method: string, body: unknown, timeoutMs: number): Promise<StoreReply> {
@@ -109,8 +110,15 @@ export async function syncProductToSite(
       return saveFailure("Is store ka title, slug ya description khali hai. Product edit karke bhariye.");
     }
 
+    // Is store ki apni category (product form ke store tab me chuni gayi) -- uski id aur naam store ko jaate hain
     let categoryName: string | null = null;
-    if (product.category_id) {
+    let storeCategoryId: string | null = null;
+    if (content.store_category_id) {
+      const { data: sc } = await svc.from("store_categories").select("store_category_id, name")
+        .eq("site_id", siteId).eq("store_category_id", content.store_category_id).maybeSingle();
+      if (sc) { storeCategoryId = sc.store_category_id; categoryName = sc.name; }
+    }
+    if (!categoryName && product.category_id) {
       const { data: cat } = await svc.from("categories").select("name").eq("id", product.category_id).maybeSingle();
       categoryName = cat?.name ?? null;
     }
@@ -143,6 +151,7 @@ export async function syncProductToSite(
       price: product.price,
       mrp: product.mrp ?? product.price,
       category_name: categoryName,
+      category_id: storeCategoryId,
       fabric: product.fabric,
       origin: product.origin,
       colors: product.colors ?? [],
@@ -214,4 +223,50 @@ export async function removeProductFromStores(productId: string): Promise<{ erro
     await svc.from("sync_map").delete().eq("product_id", productId).eq("site_id", row.site_id);
   }
   return {};
+}
+
+export type CategorySyncResult = { siteId: string; siteName: string; ok: boolean; count?: number; message?: string };
+
+// Store ki saari categories (id, naam, slug) Master me copy karta hai
+export async function syncStoreCategories(siteId: string): Promise<CategorySyncResult> {
+  const svc = masterService();
+  const { data: site } = await svc.from("sites").select("id, name, domain").eq("id", siteId).maybeSingle();
+  if (!site) return { siteId, siteName: siteId, ok: false, message: "Store Master me nahi mila." };
+  const fail = (message: string): CategorySyncResult => ({ siteId, siteName: site.name, ok: false, message });
+
+  const secret = adminSecret(siteId);
+  if (!secret) return fail(`Vercel me ${adminSecretName(siteId)} set nahi hai.`);
+  const base = storeBaseUrl(siteId, String(site.domain));
+  if (!base.startsWith("https://")) return fail("store ka address https:// se shuru hona chahiye.");
+
+  try {
+    const reply = await storeCall(base, secret, "admin/categories", "GET", undefined, 25_000);
+    if (reply.res.status === 405 || reply.res.status === 404) {
+      return fail("store me categories ki GET API nahi hai. Store ka naya code (admin/categories GET) deploy kijiye.");
+    }
+    if (!reply.res.ok) return fail(explain(siteId, reply));
+    const list = reply.json?.categories;
+    if (!Array.isArray(list)) return fail("store ka jawab samajh nahi aaya.");
+
+    const rows = list.map((c) => ({
+      site_id: siteId,
+      store_category_id: String(c.id),
+      name: String(c.name),
+      slug: String(c.slug),
+      description: c.description ?? null,
+      synced_at: new Date().toISOString(),
+    }));
+    if (rows.length) {
+      const { error } = await svc.from("store_categories").upsert(rows, { onConflict: "site_id,store_category_id" });
+      if (error) return fail(`Master me save nahi hua: ${error.message}`);
+    }
+    // Store se hat chuki categories Master se bhi hatao
+    const keep = new Set(rows.map((r) => r.store_category_id));
+    const { data: old } = await svc.from("store_categories").select("store_category_id").eq("site_id", siteId);
+    const stale = (old ?? []).map((r) => r.store_category_id).filter((id) => !keep.has(id));
+    if (stale.length) await svc.from("store_categories").delete().eq("site_id", siteId).in("store_category_id", stale);
+    return { siteId, siteName: site.name, ok: true, count: rows.length };
+  } catch (e) {
+    return fail((e as Error).name === "TimeoutError" ? "store se jawab nahi mila (time out)." : `store se baat nahi hui: ${(e as Error).message}`);
+  }
 }

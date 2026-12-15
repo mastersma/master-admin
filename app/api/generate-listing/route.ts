@@ -1,14 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
 import { HIGHLIGHT_KEYS } from "@/lib/product-types";
+import { nvidiaModels } from "@/lib/nvidia";
 
 export const maxDuration = 60;
 
-const MODELS = [
-  "nvidia/nemotron-3.5-super-vl-120b-a12b",
-  "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
-  "meta/muse-glimmer-30b",
-  "google/diffusiongemma-26b-a4b-it",
-];
 
 const fail = (error: string, status = 400) => Response.json({ error }, { status });
 
@@ -38,7 +33,7 @@ Leave a highlight empty only if it cannot apply to this garment. For a saree, le
 
   // NVIDIA purane model band karta rehta hai, isliye ek ke baad dusra try karo.
   // Vercel me NVIDIA_VISION_MODEL daal kar bina code badle naya model laga sakte hain.
-  const models = [process.env.NVIDIA_VISION_MODEL?.trim(), ...MODELS].filter(Boolean) as string[];
+  const models = nvidiaModels();
   const deadline = Date.now() + 55_000;
   const tried: string[] = [];
 

@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/auth";
 import { uploadUrl, viewUrl } from "@/lib/r2";
 import { slugify, type ProductData } from "@/lib/product-types";
 import { removeProductFromStores } from "@/lib/store-sync";
+import { masterService } from "@/lib/supabase/service";
 
 export async function createUpload(contentType: string) {
   await requireAdmin();
@@ -57,12 +58,22 @@ export async function saveProduct(data: ProductData): Promise<{ error?: string; 
       meta_title: c.meta_title.trim() || c.title.trim(),
       meta_description: c.meta_description.trim() || c.description.trim().slice(0, 155),
       canonical: c.canonical.trim() || null,
+      store_category_id: c.store_category_id?.trim() || null,
     }));
 
   if (!enabled.length) return { error: "Kam se kam ek store tick kijiye." };
   for (const c of enabled) {
     if (!c.title || !c.slug || !c.description) {
       return { error: `${c.site_id}: title, slug aur description teeno bhariye.` };
+    }
+  }
+  // Jis store ki categories Master me aa chuki hain, uski category chunna zaroori hai
+  const known = await masterService().from("store_categories").select("site_id, store_category_id").in("site_id", enabled.map((c) => c.site_id));
+  if (known.error) return { error: `Category check nahi hui: ${known.error.message}` };
+  for (const c of enabled) {
+    const ids = (known.data ?? []).filter((k) => k.site_id === c.site_id).map((k) => k.store_category_id);
+    if (ids.length && (!c.store_category_id || !ids.includes(c.store_category_id))) {
+      return { error: `${c.site_id}: is store ki category chuniye.` };
     }
   }
   for (const field of ["title", "description", "meta_description"] as const) {

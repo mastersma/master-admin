@@ -44,6 +44,16 @@ async function ProductsContent() {
     (syncRows.data ?? []).map((r) => [`${r.product_id}:${r.site_id}`, r.store_product_id ? "" : r.last_error || "pending"])
   );
 
+  // Har product ka har store me kaunsa category (store ki apni)
+  const [contentRows, storeCatRows] = await Promise.all([
+    masterService().from("product_site_content").select("product_id, site_id, store_category_id"),
+    masterService().from("store_categories").select("site_id, store_category_id, name"),
+  ]);
+  const catName = new Map((storeCatRows.data ?? []).map((c) => [`${c.site_id}:${c.store_category_id}`, c.name]));
+  const storeCatOf = new Map(
+    (contentRows.data ?? []).map((r) => [`${r.product_id}:${r.site_id}`, catName.get(`${r.site_id}:${r.store_category_id}`) ?? ""])
+  );
+
   const sourceOf = new Map(
     (sourcing.data ?? []).map((s) => {
       const src = Array.isArray(s.product_sources) ? s.product_sources[0] : s.product_sources;
@@ -69,6 +79,9 @@ async function ProductsContent() {
       // Photo ka link na bane to bhi list dikhni chahiye
       image: p.images?.[0] ? await viewUrl(p.images[0]).catch(() => "") : "",
       sites: (links.data ?? []).filter((l) => l.product_id === p.id).map((l) => l.site_id),
+      storeCats: Object.fromEntries(
+        (links.data ?? []).filter((l) => l.product_id === p.id).map((l) => [l.site_id, storeCatOf.get(`${p.id}:${l.site_id}`) ?? ""])
+      ),
       // "" = store me pahunch gaya, "pending" = abhi bheja nahi, baaki = error ka karan
       sync: Object.fromEntries(
         (links.data ?? []).filter((l) => l.product_id === p.id).map((l) => [l.site_id, syncOf.get(`${p.id}:${l.site_id}`) ?? "pending"])

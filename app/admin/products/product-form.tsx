@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Link2, Loader2, Sparkles, Upload, Wand2 } from "lucide-react";
 import {
   HIGHLIGHT_HINTS, HIGHLIGHT_KEYS, SIZES, emptyContent, slugify,
-  type ProductData, type Site, type SiteContent,
+  type ProductData, type Site, type SiteContent, type StoreCategory,
 } from "@/lib/product-types";
 import { createUpload, deleteProduct, saveProduct } from "./actions";
 
@@ -51,9 +51,10 @@ const hint = "text-xs text-muted-foreground";
 const panel = "grid gap-3 rounded-lg border border-border/60 p-3";
 
 export function ProductForm({
-  initial, sites, categories, vendors, sources, photos: initialPhotos, videoPreview,
+  initial, sites, storeCategories, categories, vendors, sources, photos: initialPhotos, videoPreview,
 }: {
   videoPreview: string;
+  storeCategories: StoreCategory[];
   initial: ProductData;
   sites: Site[];
   categories: { id: string; name: string }[];
@@ -73,6 +74,26 @@ export function ProductForm({
 
   const content = (id: string) => data.sites[id] ?? emptyContent;
   const set = (patch: Partial<ProductData>) => setData((d) => ({ ...d, ...patch }));
+  const storeCats = (siteId: string) => storeCategories.filter((c) => c.site_id === siteId);
+
+  // AI se is store ki category chuno (title/description dekh kar)
+  const pickCategoryWithAi = (siteId: string) =>
+    work("AI category chun raha hai...", async () => {
+      const c = content(siteId);
+      const res = await fetch("/api/pick-category", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: c.title || data.name, description: c.description || data.description,
+          fabric: data.fabric, pattern: data.pattern, colors: data.colors,
+          categories: storeCats(siteId),
+        }),
+      });
+      const out = await res.json().catch(() => ({ error: `AI ne jawab nahi diya (${res.status}).` }));
+      if (!res.ok) throw new Error(out.error);
+      setSite(siteId, { store_category_id: String(out.id) });
+    });
+
   const setSite = (id: string, patch: Partial<SiteContent>) =>
     setData((d) => ({ ...d, sites: { ...d.sites, [id]: { ...(d.sites[id] ?? emptyContent), ...patch } } }));
 
@@ -152,7 +173,7 @@ export function ProductForm({
         image,
         notes,
         brand: site.name,
-        categories: categories.map((c) => c.name),
+        categories: (storeCats(site.id).length ? storeCats(site.id) : categories).map((c) => c.name),
         facts: {
           name: data.name, fabric: data.fabric, origin: data.origin, colors: data.colors,
           material: data.material, pattern: data.pattern,
@@ -165,12 +186,15 @@ export function ProductForm({
     if (!res.ok) throw new Error(out.error);
     const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
     const title = text(out.title);
+    // AI ne is store ki list me se jo category chuni, wahi store tab me lagao (pehle se chuni ho to na badlo)
+    const picked = storeCats(site.id).find((c) => c.name.toLowerCase() === text(out.category).toLowerCase());
     setSite(site.id, {
       title,
       slug: slugify(title),
       description: text(out.description),
       meta_title: text(out.meta_title),
       meta_description: text(out.meta_description),
+      ...(picked && !content(site.id).store_category_id ? { store_category_id: picked.id } : {}),
     });
     if (fillDetails) {
       setData((d) => {
@@ -543,6 +567,23 @@ export function ProductForm({
             </Field>
             <Field label="Slug * (page address)">
               <input className="input" value={c.slug} onChange={(e) => setSite(tab, { slug: e.target.value })} />
+            </Field>
+            <Field label={`${site.name} ki category *`}>
+              {storeCats(tab).length ? (
+                <div className="flex flex-wrap gap-2">
+                  <select className="input min-w-0 flex-1" value={c.store_category_id}
+                    onChange={(e) => setSite(tab, { store_category_id: e.target.value })}>
+                    <option value="">Category chuniye</option>
+                    {storeCats(tab).map((x) => <option key={x.id} value={x.id}>{x.name} ({x.slug})</option>)}
+                  </select>
+                  <button type="button" disabled={!!busy} onClick={() => pickCategoryWithAi(tab)}
+                    className="inline-flex h-10 items-center gap-2 rounded-md border border-primary/40 bg-background px-3 text-sm font-medium text-primary hover:bg-accent disabled:opacity-50">
+                    <Wand2 className="h-4 w-4" /> AI se chuno
+                  </button>
+                </div>
+              ) : (
+                <p className={hint}>Is store ki categories abhi Master me nahi aayi. Categories page par “Stores se sync karo” dabaiye.</p>
+              )}
             </Field>
             <Field label="Description *">
               <textarea rows={6} className="input" value={c.description} onChange={(e) => setSite(tab, { description: e.target.value })} />

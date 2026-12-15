@@ -10,7 +10,7 @@ import { deleteProduct, setStock } from "./actions";
 
 export type Row = {
   id: string; name: string; sku: string; fabric: string; origin: string; colors: string[];
-  price: number; mrp: number; stock: number; categoryId: string; vendorId: string; source: string; lowStock: number; image: string; sites: string[]; sync: Record<string, string>;
+  price: number; mrp: number; stock: number; categoryId: string; vendorId: string; source: string; lowStock: number; image: string; sites: string[]; sync: Record<string, string>; storeCats: Record<string, string>;
 };
 
 const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
@@ -172,7 +172,18 @@ export function ProductList({
                     : <span className="text-xs text-stone-400">In-house</span>}
                 </div>
                 <div className="min-w-0 md:col-span-2">
-                  <span className={pill}>{categoryName.get(r.categoryId) ?? "No category"}</span>
+                  {r.sites.length ? (
+                    <div className="flex flex-col items-start gap-1">
+                      {r.sites.map((id) => (
+                        <span key={id} className={pill} title={`${siteName.get(id) ?? id} ki category`}>
+                          <span className="mr-1 text-stone-400">{(siteName.get(id) ?? id).slice(0, 5)}:</span>
+                          {r.storeCats[id] || <span className="text-amber-700">chuni nahi</span>}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className={pill}>{categoryName.get(r.categoryId) ?? "No category"}</span>
+                  )}
                 </div>
                 <div className="text-right text-sm md:col-span-1 md:text-left">
                   <span className="font-semibold">{inr(r.price)}</span>
