@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { formatINR } from '@/lib/format';
 import { siteOf } from '@/lib/store-context';
-import { SupplierOrderControl, SupplierQueue } from '@/components/admin/supplier-order-ui';
+import { SupplierOrderControl, SupplierPendingQueue, SupplierQueue } from '@/components/admin/supplier-order-ui';
 import SalesChart from '@/components/admin/sales-chart';
 import ProfitSummary from '@/components/admin/profit-summary';
 import { ReviewControl, reviewStateOf, type ReviewMap, type ReviewState } from '@/components/admin/review-tracking';
@@ -456,6 +456,9 @@ export default function OrdersOverview({
 
       {/* Order price, invest, profit, RTO loss */}
       <ProfitSummary orders={orders as any} courierStatus={courierStatus} onOpen={onDetails} />
+
+      {/* Supplier ko order karna baaki: pichhle 3 din ke bade card, purane chhoti list me */}
+      <SupplierPendingQueue orders={orders.filter((o) => getStep(o).key === 'supplier') as any} onSaved={onReload} />
 
       {/* Supplier ko order ho gaya, ship baaki */}
       <SupplierQueue orders={orders as any} onOpen={onDetails} courierStatus={courierStatus} />

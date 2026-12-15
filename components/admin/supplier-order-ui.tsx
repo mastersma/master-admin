@@ -721,3 +721,125 @@ function QueueCard({
     </article>
   );
 }
+
+// ── Supplier ko order karna baaki: pichhle 3 din ke bade card, usse purane chhoti list me ──
+const PENDING_FRESH_DAYS = 3;
+
+function PayTag({ o }: { o: SupplierUiOrder }) {
+  const cod = o.payment_method === 'cod' || o.payment_method === 'partial';
+  return (
+    <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${cod ? 'bg-amber-100 text-amber-900' : 'bg-green-100 text-green-800'}`}>
+      {o.payment_method === 'partial' ? 'Partial' : cod ? 'COD' : 'Prepaid'}
+    </span>
+  );
+}
+
+export function SupplierPendingQueue({
+  orders,
+  onSaved,
+}: {
+  // Sirf wahi orders jinko supplier ko order dena baaki hai (overview getStep 'supplier' se chhaante hue)
+  orders: SupplierUiOrder[];
+  onSaved: () => void;
+}) {
+  const aged = orders
+    .map((o) => ({ o, age: o.created_at ? Math.max(daysBetween(new Date(o.created_at)), 0) : 0 }))
+    .sort((a, b) => b.age - a.age); // sabse purana pehle
+  const fresh = aged.filter((x) => x.age <= PENDING_FRESH_DAYS).sort((a, b) => b.age - a.age);
+  const older = aged.filter((x) => x.age > PENDING_FRESH_DAYS);
+  if (aged.length === 0) return null;
+
+  return (
+    <section className="grid gap-4 rounded-2xl border border-amber-300/60 bg-gradient-to-br from-amber-50 via-background to-background p-3 shadow-sm sm:p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-500 text-white">
+            <Store className="h-4 w-4" />
+          </span>
+          <div>
+            <h2 className="font-serif text-base font-bold leading-tight text-primary sm:text-lg">Supplier ko order karna baaki</h2>
+            <p className="text-[11px] text-muted-foreground">Order dene ke baad ye &quot;Supplier ko order ho gaya&quot; me chala jayega</p>
+          </div>
+        </div>
+        <span className="rounded-full bg-amber-500 px-2.5 py-1 text-xs font-bold text-white">{aged.length}</span>
+      </div>
+
+      {/* Pichhle 3 din: bade card */}
+      {fresh.length > 0 && (
+        <div>
+          <p className="mb-2 text-xs font-semibold text-muted-foreground">Pichhle {PENDING_FRESH_DAYS} din ke orders ({fresh.length})</p>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {fresh.map(({ o, age }) => {
+              const item = o.items[0];
+              return (
+                <article key={o.id} className="overflow-hidden rounded-xl border border-amber-200 bg-white/90 shadow-sm">
+                  <div className="h-1 bg-amber-400" />
+                  <div className="p-3">
+                    <div className="flex items-start gap-3">
+                      {item?.image_url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={item.image_url} alt="" className="h-14 w-14 shrink-0 rounded-lg border border-border/60 object-cover" />
+                      ) : (
+                        <div className="h-14 w-14 shrink-0 rounded-lg bg-muted" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold">{item?.product_name || 'Product'}{o.items.length > 1 ? ` +${o.items.length - 1}` : ''}</p>
+                        <p className="truncate text-xs text-muted-foreground">{o.customer_name || 'Guest'} · #{o.id.slice(0, 8).toUpperCase()}</p>
+                        <div className="mt-1 flex flex-wrap items-center gap-1">
+                          {storeOf(o.id).name && (
+                            <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-white">{storeOf(o.id).name}</span>
+                          )}
+                          <PayTag o={o} />
+                          <span className="text-[11px] font-semibold">{inr(Number(o.total_amount) || 0)}</span>
+                        </div>
+                      </div>
+                      <span className={`shrink-0 rounded-lg px-2 py-1 text-center text-[10px] font-bold leading-tight ${ageTone(age)}`}>
+                        <span className="block text-base">{age}</span>din<br />pehle
+                      </span>
+                    </div>
+                    <div className="mt-3">
+                      <SupplierOrderControl order={o} onSaved={onSaved} />
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* 3 din se purane: chhoti list */}
+      {older.length > 0 && (
+        <div>
+          <p className="mb-2 text-xs font-semibold text-red-700">{PENDING_FRESH_DAYS} din se purane, jaldi karein ({older.length})</p>
+          <ul className="grid gap-1.5">
+            {older.map(({ o, age }) => {
+              const item = o.items[0];
+              return (
+                <li key={o.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-red-200 bg-red-50/60 px-2.5 py-1.5 text-[11px]">
+                  {item?.image_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={item.image_url} alt="" className="h-8 w-8 shrink-0 rounded border border-border/60 object-cover" />
+                  ) : (
+                    <div className="h-8 w-8 shrink-0 rounded bg-muted" />
+                  )}
+                  <div className="min-w-0 flex-1 basis-40">
+                    <p className="truncate text-xs font-semibold">{item?.product_name || 'Product'}{o.items.length > 1 ? ` +${o.items.length - 1}` : ''}</p>
+                    <p className="truncate text-muted-foreground">
+                      {o.customer_name || 'Guest'} · #{o.id.slice(0, 8).toUpperCase()}
+                      {storeOf(o.id).name ? ` · ${storeOf(o.id).name}` : ''}
+                    </p>
+                  </div>
+                  <PayTag o={o} />
+                  <span className="font-semibold">{inr(Number(o.total_amount) || 0)}</span>
+                  <span className="rounded-full bg-red-100 px-2 py-0.5 font-bold text-red-700">{age} din purana</span>
+                  <SupplierOrderControl order={o} onSaved={onSaved} />
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}
