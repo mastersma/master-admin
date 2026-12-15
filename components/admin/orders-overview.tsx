@@ -458,7 +458,7 @@ export default function OrdersOverview({
       <ProfitSummary orders={orders as any} courierStatus={courierStatus} onOpen={onDetails} />
 
       {/* Supplier ko order ho gaya, ship baaki */}
-      <SupplierQueue orders={orders as any} onOpen={onDetails} />
+      <SupplierQueue orders={orders as any} onOpen={onDetails} courierStatus={courierStatus} />
 
       {/* Search + filters */}
       <section className="grid gap-3">

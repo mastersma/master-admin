@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
-  Check, CheckCircle2, Clock, Copy, Loader2, MessageCircle, PackageCheck, Search, ShoppingBag, Store, Trash2, TrendingUp, Truck,
+  Check, CheckCircle2, Clock, Copy, Loader2, MessageCircle, PackageCheck, RotateCcw, Search, ShoppingBag, Store, Trash2, TrendingUp, Truck,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -402,102 +402,307 @@ export function SupplierOrderControl({ order, onSaved }: { order: SupplierUiOrde
   );
 }
 
-// ── Top-of-page queue: ordered from supplier, waiting to ship ───────────────
-export function SupplierQueue({ orders, onOpen }: { orders: SupplierUiOrder[]; onOpen: (orderId: string) => void }) {
-  const queue = orders
-    .filter((o) => o.supplier_order && !isLeftQueue(o))
+// ── Top-of-page queue: supplier ko order ho gaya -> ship -> delivered -> return window ──
+// 1) Ship baaki (bade card)  2) Ship ho gaya, delivered baaki (card)  3) Delivered, return window chalu (chhoti list)
+// Order tab tak yahan rehta hai jab tak delivered ke RETURN_WINDOW_DAYS din poore na ho jayein.
+const RETURN_WINDOW_DAYS = 7;
+// Delivered kab hua (status history se), ek baar mangwa kar yaad rakhte hain
+const DELIVERED_AT_CACHE = new Map<string, string | null>();
+const DELIVERED_AT_INFLIGHT = new Set<string>();
+
+function useDeliveredDates(ids: string[]) {
+  const [, bump] = useState(0);
+  const key = ids.join(',');
+  useEffect(() => {
+    const todo = ids.filter((id) => !DELIVERED_AT_CACHE.has(id) && !DELIVERED_AT_INFLIGHT.has(id)).slice(0, 30);
+    if (todo.length === 0) return;
+    todo.forEach((id) => DELIVERED_AT_INFLIGHT.add(id));
+    (async () => {
+      for (const id of todo) {
+        let at: string | null = null;
+        try {
+          const res = await fetch(storeApi(id, `/admin/orders/${id}/status-history`), { cache: 'no-store' });
+          const body = await res.json().catch(() => null);
+          const hit = (body?.history ?? []).filter((h: any) => h?.kind === 'status' && h?.to_status === 'delivered').pop();
+          at = hit?.changed_at ?? null;
+        } catch {
+          /* niche updated_at / created_at se kaam chalega */
+        }
+        DELIVERED_AT_CACHE.set(id, at);
+        DELIVERED_AT_INFLIGHT.delete(id);
+        bump((n) => n + 1);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return (id: string) => DELIVERED_AT_CACHE.get(id) ?? null;
+}
+
+function transitTone(days: number) {
+  if (days <= 3) return 'bg-emerald-100 text-emerald-800';
+  if (days <= 6) return 'bg-amber-100 text-amber-800';
+  return 'bg-red-100 text-red-700';
+}
+
+const isRtoText = (s?: string) => /\brto\b|^returned?\b/i.test(s ?? '');
+
+function SectionTitle({ icon, title, hint, count }: { icon: React.ReactNode; title: string; hint: string; count: number }) {
+  return (
+    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+      <div className="flex items-center gap-2">
+        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/10 text-primary">{icon}</span>
+        <div>
+          <h3 className="text-sm font-bold leading-tight text-primary">{title}</h3>
+          <p className="text-[11px] text-muted-foreground">{hint}</p>
+        </div>
+      </div>
+      <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-bold text-primary">{count}</span>
+    </div>
+  );
+}
+
+export function SupplierQueue({
+  orders,
+  onOpen,
+  courierStatus = {},
+}: {
+  orders: SupplierUiOrder[];
+  onOpen: (orderId: string) => void;
+  // Order id -> courier ka latest status (live tracking), RTO / raaste ka haal dikhane ke liye
+  courierStatus?: Record<string, string>;
+}) {
+  const withSup = orders.filter((o) => o.supplier_order && !isDead(o));
+  const waiting = withSup
+    .filter((o) => !isLeftQueue(o))
     .sort((a, b) => a.supplier_order!.ordered_on.localeCompare(b.supplier_order!.ordered_on)); // oldest first
-  if (queue.length === 0) return null;
+  // Ship ho chuka par abhi delivered nahi
+  const inTransit = withSup
+    .filter((o) => isLeftQueue(o) && o.status !== 'delivered' && !['returned'].includes(o.status))
+    .sort((a, b) => (shippedAt(a)?.getTime() ?? 0) - (shippedAt(b)?.getTime() ?? 0));
+  // Delivered: pichhle ~2 mahine ke hi check karte hain (return window 7 din hi hai)
+  const delivered = withSup.filter((o) => {
+    if (o.status !== 'delivered') return false;
+    const placed = o.created_at ? daysBetween(new Date(o.created_at)) : 0;
+    return placed <= 60;
+  });
+  const deliveredAtOf = useDeliveredDates(delivered.map((o) => o.id));
+
+  const inWindow = delivered
+    .map((o) => {
+      const iso = deliveredAtOf(o.id) ?? (o as any).updated_at ?? o.created_at;
+      const at = iso ? new Date(iso) : new Date();
+      const sinceDelivery = daysBetween(at);
+      return { o, at, left: RETURN_WINDOW_DAYS - sinceDelivery };
+    })
+    .filter((x) => x.left >= 0)
+    .sort((a, b) => b.at.getTime() - a.at.getTime()); // naya delivered upar
+
+  if (waiting.length === 0 && inTransit.length === 0 && inWindow.length === 0) return null;
 
   return (
-    <section className="rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/5 via-background to-background p-3 shadow-sm sm:p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-foreground">
-            <PackageCheck className="h-4 w-4" />
-          </span>
-          <div>
-            <h2 className="font-serif text-base font-bold leading-tight text-primary sm:text-lg">Supplier ko order ho gaya, ship baaki</h2>
-            <p className="text-[11px] text-muted-foreground">Ship hote hi order yahan se hat jayega</p>
+    <section className="grid gap-5 rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/5 via-background to-background p-3 shadow-sm sm:p-4">
+      {/* 1. Ship baaki */}
+      {waiting.length > 0 && (
+        <div>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                <PackageCheck className="h-4 w-4" />
+              </span>
+              <div>
+                <h2 className="font-serif text-base font-bold leading-tight text-primary sm:text-lg">Supplier ko order ho gaya, ship baaki</h2>
+                <p className="text-[11px] text-muted-foreground">Ship hote hi order neeche &quot;raaste me&quot; me chala jayega</p>
+              </div>
+            </div>
+            <span className="rounded-full bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground">{waiting.length}</span>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {waiting.map((o) => (
+              <QueueCard key={o.id} o={o} stage="waiting" onOpen={onOpen} />
+            ))}
           </div>
         </div>
-        <span className="rounded-full bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground">{queue.length}</span>
-      </div>
+      )}
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {queue.map((o) => {
-          const sup = o.supplier_order!;
-          const placed = o.created_at ? new Date(o.created_at) : new Date();
-          const supDate = parseDateOnly(sup.ordered_on);
-          const waited = daysBetween(supDate);
-          const sinceCustomer = daysBetween(placed);
-          const item = o.items[0];
-          const style = SRC_STYLE[sup.source];
-          return (
-            <article key={o.id} className={`overflow-hidden rounded-xl border bg-gradient-to-br ${style.card} shadow-sm`}>
-              <div className={`h-1 ${style.accent}`} />
-              <div className="p-3">
-                <div className="flex items-start gap-3">
+      {/* 2. Ship ho gaya, delivered baaki */}
+      {inTransit.length > 0 && (
+        <div>
+          <SectionTitle
+            icon={<Truck className="h-4 w-4" />}
+            title="Ship ho gaya, delivered baaki"
+            hint="Delivered hote hi ye neeche chhoti list me chala jayega"
+            count={inTransit.length}
+          />
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {inTransit.map((o) => (
+              <QueueCard key={o.id} o={o} stage="transit" courier={courierStatus[o.id]} onOpen={onOpen} />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 3. Delivered, return window chalu */}
+      {inWindow.length > 0 && (
+        <div>
+          <SectionTitle
+            icon={<RotateCcw className="h-4 w-4" />}
+            title="Delivered, return window chalu"
+            hint={`Delivered ke ${RETURN_WINDOW_DAYS} din baad ye list se hat jayega`}
+            count={inWindow.length}
+          />
+          <ul className="grid gap-1.5">
+            {inWindow.map(({ o, at, left }) => {
+              const sup = o.supplier_order!;
+              const supDate = parseDateOnly(sup.ordered_on);
+              const ship = shippedAt(o);
+              const item = o.items[0];
+              const tone = left <= 0 ? 'bg-red-100 text-red-700' : left <= 2 ? 'bg-amber-100 text-amber-800' : 'bg-sky-100 text-sky-800';
+              const parts: string[] = [];
+              if (ship) parts.push(`Supplier → ship ${Math.max(daysBetween(supDate, ship), 0)}d`);
+              if (ship) parts.push(`ship → delivered ${Math.max(daysBetween(ship, at), 0)}d`);
+              return (
+                <li key={o.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border/60 bg-white/70 px-2.5 py-1.5 text-[11px]">
                   {item?.image_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={item.image_url} alt="" className="h-14 w-14 shrink-0 rounded-lg border border-border/60 object-cover" />
+                    <img src={item.image_url} alt="" className="h-8 w-8 shrink-0 rounded border border-border/60 object-cover" />
                   ) : (
-                    <div className="h-14 w-14 shrink-0 rounded-lg bg-muted" />
+                    <div className="h-8 w-8 shrink-0 rounded bg-muted" />
                   )}
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold">{item?.product_name || 'Product'}{o.items.length > 1 ? ` +${o.items.length - 1}` : ''}</p>
-                    <p className="truncate text-xs text-muted-foreground">{o.customer_name || 'Guest'} · #{o.id.slice(0, 8).toUpperCase()}</p>
-                    <div className="mt-1 flex flex-wrap items-center gap-1">
-                      {storeOf(o.id).name && (
-                        <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-white">{storeOf(o.id).name}</span>
-                      )}
-                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${style.chip}`}>{SUPPLIER_LABEL[sup.source]}</span>
-                      {sup.meesho_order_id && <span className="rounded bg-white/80 px-1.5 py-0.5 font-mono text-[10px]">#{sup.meesho_order_id}</span>}
-                    </div>
+                  <div className="min-w-0 flex-1 basis-40">
+                    <p className="truncate text-xs font-semibold">{item?.product_name || 'Product'}{o.items.length > 1 ? ` +${o.items.length - 1}` : ''}</p>
+                    <p className="truncate text-muted-foreground">
+                      {o.customer_name || 'Guest'} · #{o.id.slice(0, 8).toUpperCase()}
+                      {storeOf(o.id).name ? ` · ${storeOf(o.id).name}` : ''}
+                    </p>
                   </div>
-                  <span className={`shrink-0 rounded-lg px-2 py-1 text-center text-[10px] font-bold leading-tight ${ageTone(waited)}`}>
-                    <span className="block text-base">{Math.max(waited, 0)}</span>din se<br />wait
+                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-800">Delivered {shortDate(at)}</span>
+                  {parts.length > 0 && <span className="text-muted-foreground">{parts.join(' · ')}</span>}
+                  <span className={`rounded-full px-2 py-0.5 font-semibold ${tone}`}>
+                    Return window · {left <= 0 ? 'aaj aakhri din' : `${left} din baaki`}
                   </span>
-                </div>
-
-                {/* 3-step progress: customer -> supplier -> ship */}
-                <ol className="mt-3 grid grid-cols-3 gap-1 text-center text-[10px]">
-                  <li>
-                    <span className="mx-auto mb-1 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground"><ShoppingBag className="h-3 w-3" /></span>
-                    <span className="block font-semibold">{shortDate(placed)}</span>
-                    <span className="text-muted-foreground">Customer · {agoLabel(sinceCustomer)}</span>
-                  </li>
-                  <li>
-                    <span className={`mx-auto mb-1 flex h-5 w-5 items-center justify-center rounded-full text-white ${style.accent}`}><Store className="h-3 w-3" /></span>
-                    <span className="block font-semibold">{shortDate(supDate)}</span>
-                    <span className="text-muted-foreground">Supplier · {agoLabel(waited)}</span>
-                  </li>
-                  <li>
-                    <span className="mx-auto mb-1 flex h-5 w-5 items-center justify-center rounded-full border-2 border-dashed border-muted-foreground/40 text-muted-foreground"><Truck className="h-3 w-3" /></span>
-                    <span className="block font-semibold text-muted-foreground">Ship baaki</span>
-                    <span className="text-muted-foreground">abhi nahi</span>
-                  </li>
-                </ol>
-
-                {computeSupplierProfit(o, costOf(o), sup.extra_shipping) && (
-                  <div className="mt-2"><ProfitBadge order={o} className="w-full justify-center py-1 text-xs" /></div>
-                )}
-
-                {sup.note && <p className="mt-2 truncate text-[11px] italic text-muted-foreground">“{sup.note}”</p>}
-
-                <button
-                  type="button"
-                  onClick={() => onOpen(o.id)}
-                  className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border border-border/70 bg-white/80 py-1.5 text-xs font-medium text-primary hover:bg-white"
-                >
-                  <Search className="h-3.5 w-3.5" /> Order kholein / ship karein
-                </button>
-              </div>
-            </article>
-          );
-        })}
-      </div>
+                  {computeSupplierProfit(o, costOf(o), sup.extra_shipping) && <ProfitBadge order={o} className="py-0.5 text-[10px]" />}
+                  <button type="button" onClick={() => onOpen(o.id)} className="rounded-md border border-border/70 bg-white px-2 py-1 font-medium text-primary hover:bg-muted">
+                    Dekhein
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
     </section>
   );
 }
 
+// Ek order ka card: stage 'waiting' = ship baaki, 'transit' = ship ho gaya par delivered nahi
+function QueueCard({
+  o,
+  stage,
+  courier,
+  onOpen,
+}: {
+  o: SupplierUiOrder;
+  stage: 'waiting' | 'transit';
+  courier?: string;
+  onOpen: (orderId: string) => void;
+}) {
+  const sup = o.supplier_order!;
+  const placed = o.created_at ? new Date(o.created_at) : new Date();
+  const supDate = parseDateOnly(sup.ordered_on);
+  const waited = daysBetween(supDate);
+  const sinceCustomer = daysBetween(placed);
+  const ship = shippedAt(o);
+  const inTransitDays = ship ? daysBetween(ship) : 0;
+  const rto = isRtoText(courier);
+  const item = o.items[0];
+  const style = SRC_STYLE[sup.source];
+  const transit = stage === 'transit';
+
+  return (
+    <article className={`overflow-hidden rounded-xl border bg-gradient-to-br ${rto ? 'from-red-50 to-white border-red-300' : style.card} shadow-sm`}>
+      <div className={`h-1 ${rto ? 'bg-red-500' : style.accent}`} />
+      <div className="p-3">
+        <div className="flex items-start gap-3">
+          {item?.image_url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={item.image_url} alt="" className="h-14 w-14 shrink-0 rounded-lg border border-border/60 object-cover" />
+          ) : (
+            <div className="h-14 w-14 shrink-0 rounded-lg bg-muted" />
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold">{item?.product_name || 'Product'}{o.items.length > 1 ? ` +${o.items.length - 1}` : ''}</p>
+            <p className="truncate text-xs text-muted-foreground">{o.customer_name || 'Guest'} · #{o.id.slice(0, 8).toUpperCase()}</p>
+            <div className="mt-1 flex flex-wrap items-center gap-1">
+              {storeOf(o.id).name && (
+                <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-white">{storeOf(o.id).name}</span>
+              )}
+              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${style.chip}`}>{SUPPLIER_LABEL[sup.source]}</span>
+              {sup.meesho_order_id && <span className="rounded bg-white/80 px-1.5 py-0.5 font-mono text-[10px]">#{sup.meesho_order_id}</span>}
+              {transit && courier && (
+                <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${rto ? 'bg-red-600 text-white' : 'bg-sky-100 text-sky-800'}`}>{courier}</span>
+              )}
+            </div>
+          </div>
+          {transit ? (
+            <span className={`shrink-0 rounded-lg px-2 py-1 text-center text-[10px] font-bold leading-tight ${rto ? 'bg-red-100 text-red-700' : transitTone(inTransitDays)}`}>
+              <span className="block text-base">{Math.max(inTransitDays, 0)}</span>din se<br />raaste me
+            </span>
+          ) : (
+            <span className={`shrink-0 rounded-lg px-2 py-1 text-center text-[10px] font-bold leading-tight ${ageTone(waited)}`}>
+              <span className="block text-base">{Math.max(waited, 0)}</span>din se<br />wait
+            </span>
+          )}
+        </div>
+
+        {/* Progress: customer -> supplier -> ship (-> delivered baaki) */}
+        <ol className="mt-3 grid grid-cols-3 gap-1 text-center text-[10px]">
+          <li>
+            <span className="mx-auto mb-1 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground"><ShoppingBag className="h-3 w-3" /></span>
+            <span className="block font-semibold">{shortDate(placed)}</span>
+            <span className="text-muted-foreground">Customer · {agoLabel(sinceCustomer)}</span>
+          </li>
+          <li>
+            <span className={`mx-auto mb-1 flex h-5 w-5 items-center justify-center rounded-full text-white ${style.accent}`}><Store className="h-3 w-3" /></span>
+            <span className="block font-semibold">{shortDate(supDate)}</span>
+            <span className="text-muted-foreground">Supplier · {agoLabel(waited)}</span>
+          </li>
+          {transit ? (
+            <li>
+              <span className="mx-auto mb-1 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-white"><Truck className="h-3 w-3" /></span>
+              <span className="block font-semibold">{ship ? shortDate(ship) : 'Shipped'}</span>
+              <span className="text-muted-foreground">
+                {ship ? `Supplier se ${Math.max(daysBetween(supDate, ship), 0)} din me ship` : 'Ship ho gaya'}
+              </span>
+            </li>
+          ) : (
+            <li>
+              <span className="mx-auto mb-1 flex h-5 w-5 items-center justify-center rounded-full border-2 border-dashed border-muted-foreground/40 text-muted-foreground"><Truck className="h-3 w-3" /></span>
+              <span className="block font-semibold text-muted-foreground">Ship baaki</span>
+              <span className="text-muted-foreground">abhi nahi</span>
+            </li>
+          )}
+        </ol>
+
+        {transit && (
+          <p className={`mt-2 rounded-md px-2 py-1 text-center text-[11px] font-semibold ${rto ? 'bg-red-100 text-red-700' : 'bg-sky-50 text-sky-800'}`}>
+            {rto ? 'Courier ne parcel wapas bheja (RTO)' : 'Delivered baaki · customer tak pahunch raha hai'}
+          </p>
+        )}
+
+        {computeSupplierProfit(o, costOf(o), sup.extra_shipping) && (
+          <div className="mt-2"><ProfitBadge order={o} className="w-full justify-center py-1 text-xs" /></div>
+        )}
+
+        {sup.note && <p className="mt-2 truncate text-[11px] italic text-muted-foreground">“{sup.note}”</p>}
+
+        <button
+          type="button"
+          onClick={() => onOpen(o.id)}
+          className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border border-border/70 bg-white/80 py-1.5 text-xs font-medium text-primary hover:bg-white"
+        >
+          <Search className="h-3.5 w-3.5" /> {transit ? 'Order dekhein' : 'Order kholein / ship karein'}
+        </button>
+      </div>
+    </article>
+  );
+}
