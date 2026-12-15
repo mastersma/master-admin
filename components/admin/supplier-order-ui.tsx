@@ -28,6 +28,9 @@ export interface SupplierUiOrder {
   shipping_address?: any;
   items: any[];
   supplier_order?: SupplierOrder | null;
+  // Customer ne delivered ke baad return maanga ho to (store ke returns system se)
+  _return_status?: string | null;
+  _return_refund_status?: string | null;
   /** Aruhi: cost price saved on the order itself, before the supplier form existed */
   cost_price?: number | null;
   tracking_number?: string | null;
@@ -494,8 +497,9 @@ export function SupplierQueue({
       const sinceDelivery = daysBetween(at);
       return { o, at, left: RETURN_WINDOW_DAYS - sinceDelivery };
     })
-    .filter((x) => x.left >= 0)
-    .sort((a, b) => b.at.getTime() - a.at.getTime()); // naya delivered upar
+    // Return window ke andar, ya return aaya ho to delivered ke 30 din tak (jab tak refund/return nipte)
+    .filter((x) => x.left >= 0 || (!!x.o._return_status && x.left >= -30))
+    .sort((a, b) => Number(!!b.o._return_status) - Number(!!a.o._return_status) || b.at.getTime() - a.at.getTime()); // return wale pehle, phir naya delivered
 
   if (waiting.length === 0 && inTransit.length === 0 && inWindow.length === 0) return null;
 
@@ -561,7 +565,12 @@ export function SupplierQueue({
               if (ship) parts.push(`Supplier → ship ${Math.max(daysBetween(supDate, ship), 0)}d`);
               if (ship) parts.push(`ship → delivered ${Math.max(daysBetween(ship, at), 0)}d`);
               return (
-                <li key={o.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border/60 bg-white/70 px-2.5 py-1.5 text-[11px]">
+                <li
+                  key={o.id}
+                  className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-2.5 py-1.5 text-[11px] ${
+                    o._return_status ? 'border-red-300 bg-red-50' : 'border-border/60 bg-white/70'
+                  }`}
+                >
                   {item?.image_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={item.image_url} alt="" className="h-8 w-8 shrink-0 rounded border border-border/60 object-cover" />
@@ -577,8 +586,14 @@ export function SupplierQueue({
                   </div>
                   <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-800">Delivered {shortDate(at)}</span>
                   {parts.length > 0 && <span className="text-muted-foreground">{parts.join(' · ')}</span>}
-                  <span className={`rounded-full px-2 py-0.5 font-semibold ${tone}`}>
-                    Return window · {left <= 0 ? 'aaj aakhri din' : `${left} din baaki`}
+                  {o._return_status && (
+                    <span className="rounded-full bg-red-600 px-2 py-0.5 font-bold text-white">
+                      Return aaya · {o._return_status}
+                      {o._return_refund_status ? ` · refund ${o._return_refund_status}` : ''}
+                    </span>
+                  )}
+                  <span className={`rounded-full px-2 py-0.5 font-semibold ${left < 0 ? 'bg-slate-200 text-slate-700' : tone}`}>
+                    {left < 0 ? 'Return window khatam' : `Return window · ${left <= 0 ? 'aaj aakhri din' : `${left} din baaki`}`}
                   </span>
                   {computeSupplierProfit(o, costOf(o), sup.extra_shipping) && <ProfitBadge order={o} className="py-0.5 text-[10px]" />}
                   <button type="button" onClick={() => onOpen(o.id)} className="rounded-md border border-border/70 bg-white px-2 py-1 font-medium text-primary hover:bg-muted">
