@@ -1,10 +1,17 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Master Admin",
   description: "Private admin panel",
   robots: { index: false, follow: false, nocache: true },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#7a1a35",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

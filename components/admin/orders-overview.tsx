@@ -307,7 +307,7 @@ export default function OrdersOverview({
       .sort((a, b) => Date.parse(b.o.created_at ?? '') - Date.parse(a.o.created_at ?? ''));
   }, [withStep, stepFilter, paymentFilter, searchQuery, todayOnly, rtoOnly, supplierDone, reviewTab, reviewMap, courierStatus]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const chipBase = 'rounded-full border px-3 py-1.5 text-xs font-medium transition';
+  const chipBase = 'shrink-0 whitespace-nowrap rounded-full border px-3.5 py-2 text-xs font-medium transition sm:px-3 sm:py-1.5';
   const chipOn = 'border-primary bg-primary text-primary-foreground';
   const chipOff = 'border-border bg-card text-foreground hover:bg-muted';
 
@@ -395,7 +395,7 @@ export default function OrdersOverview({
                   setLimit(PAGE);
                 }}
                 aria-pressed={active}
-                className={`rounded-xl border p-4 text-left transition ${style.card} ${active ? 'ring-2 ring-primary' : 'hover:brightness-[0.98]'}`}
+                className={`w-full rounded-xl border p-3.5 text-left transition sm:p-4 ${style.card} ${active ? 'ring-2 ring-primary' : 'hover:brightness-[0.98]'}`}
               >
                 <p className="text-sm font-semibold">{st.name}</p>
                 {st.connected ? (
@@ -484,7 +484,7 @@ export default function OrdersOverview({
             </button>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="no-scrollbar -mx-3 flex items-center gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
           <button type="button" className={`${chipBase} ${todayOnly ? chipOn : chipOff}`} onClick={() => pickTab(() => setTodayOnly(true), todayOnly)}>
             Aaj ke orders ({sale.count})
           </button>
@@ -518,7 +518,7 @@ export default function OrdersOverview({
           <button type="button" className={`${chipBase} ${reviewTab === 'received' ? chipOn : chipOff}`} onClick={() => pickTab(() => setReviewTab('received'), reviewTab === 'received')}>
             Review mil gaya ({reviewCounts.received})
           </button>
-          <span className="mx-1 hidden h-5 w-px bg-border sm:block" />
+          <span className="mx-1 hidden h-5 w-px shrink-0 bg-border sm:block" />
           <button type="button" className={`${chipBase} ${paymentFilter === 'all' ? chipOn : chipOff}`} onClick={() => setPaymentFilter('all')}>
             Sab payment
           </button>
@@ -644,13 +644,14 @@ export default function OrdersOverview({
                   </div>
                 </div>
 
+                <div className="grid grid-cols-2 gap-3 @min-[900px]:contents">
                 <div>
                   <p className="text-sm font-semibold">{formatINR(o.total_amount || 0)}</p>
                   <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${pay.cls}`}>{pay.label}</span>
                   <p className="text-[10px] text-muted-foreground">{pay.sub}</p>
                 </div>
 
-                <div>
+                <div className="min-w-0">
                   <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold ${TONE_CLASS[s.tone]}`}>{s.chip}</span>
                   <SupplierOrderControl
                     order={o as any}
@@ -660,12 +661,13 @@ export default function OrdersOverview({
                     <ReviewControl orderId={o.id} row={reviewMap[o.id]} whatsapp={renderReviewAction?.(o.id)} />
                   )}
                 </div>
+                </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-stretch gap-2">
                   {s.action && (
                     <Button
                       size="sm"
-                      className="flex-1 whitespace-normal text-xs leading-tight"
+                      className="h-auto min-h-10 flex-1 whitespace-normal py-2 text-xs leading-tight"
                       disabled={isShip && shippingId === o.id}
                       onClick={() => (isShip ? onShip(o.id) : onDetails(o.id))}
                     >

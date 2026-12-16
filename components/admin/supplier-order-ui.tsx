@@ -315,7 +315,7 @@ export function SupplierOrderControl({ order, onSaved }: { order: SupplierUiOrde
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto">
+        <DialogContent className="max-h-[90dvh] max-w-md overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Supplier order{storeOf(order.id).name ? ` · ${storeOf(order.id).name}` : ''}</DialogTitle>
             <DialogDescription>Is customer ka product kahan se order kiya, wo yahan save karein.</DialogDescription>

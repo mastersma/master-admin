@@ -201,7 +201,7 @@ export default function SalesChart({ orders }: { orders: ChartOrder[] }) {
   // Label har kuch bars par, taaki bheed na ho
   const labelEvery = range === 7 ? 1 : range === 14 ? 2 : 3;
 
-  const btn = 'rounded-lg border px-4 py-2 text-sm transition';
+  const btn = 'rounded-lg border px-3 py-2 text-sm transition max-sm:flex-1 sm:px-4';
   const on = 'border-primary bg-primary text-primary-foreground';
   const off = 'border-border bg-card text-foreground hover:bg-muted';
 
@@ -213,6 +213,58 @@ export default function SalesChart({ orders }: { orders: ChartOrder[] }) {
   }, [days]);
   const stack = [...STORES.map((s) => s.id), ...extraStores];
   const colorOf = (id: string) => STORES.find((s) => s.id === id)?.color ?? '#94a3b8';
+
+  const tipBody = (d: (typeof shown)[number], isToday: boolean) => {
+    const pays: { label: string; b: Bucket; color: string }[] = [
+      { label: 'COD', b: d.cod, color: 'text-amber-800' },
+      { label: 'Prepaid', b: d.prepaid, color: 'text-green-800' },
+      { label: 'Partial', b: d.partial, color: 'text-violet-800' },
+    ];
+    return (
+      <>
+        <p className="font-semibold">
+          {d.date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+          {isToday ? ' (Aaj)' : ''}
+        </p>
+        {d.totalCount === 0 ? (
+          <p className="mt-1 text-muted-foreground">Koi order nahi</p>
+        ) : (
+          <>
+            <p className="mt-0.5 text-sm font-bold">
+              {formatINR(d.totalValue)} <span className="text-xs font-medium text-muted-foreground">· {d.totalCount} orders</span>
+            </p>
+
+            <p className="mt-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Store</p>
+            {stack
+              .filter((s) => (d.count[s] ?? 0) > 0)
+              .map((s) => (
+                <p key={s} className="mt-0.5 flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5">
+                    <span className="inline-block h-2 w-2 rounded-sm" style={{ backgroundColor: colorOf(s) }} />
+                    {STORES.find((x) => x.id === s)?.name ?? s}
+                  </span>
+                  <span>
+                    {d.count[s]} · {formatINR(d.value[s] ?? 0)}
+                  </span>
+                </p>
+              ))}
+
+            <p className="mt-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Payment</p>
+            {pays
+              .filter((p) => p.b.count > 0)
+              .map((p) => (
+                <p key={p.label} className="mt-0.5 flex items-center justify-between gap-2">
+                  <span className={`font-medium ${p.color}`}>{p.label}</span>
+                  <span>
+                    {p.b.count} · {formatINR(p.b.value)}
+                  </span>
+                </p>
+              ))}
+          </>
+        )}
+      </>
+    );
+  };
 
   return (
     <section className="rounded-2xl border border-border/60 bg-card p-4 sm:p-6" aria-label="Sale chart">
@@ -261,7 +313,7 @@ export default function SalesChart({ orders }: { orders: ChartOrder[] }) {
           </p>
         </div>
 
-        <div className="flex flex-col items-end gap-2">
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-end">
           <div className="flex gap-2">
             <button type="button" className={`${btn} ${metric === 'sale' ? on : off}`} onClick={() => setMetric('sale')}>
               Sale ₹
@@ -272,7 +324,10 @@ export default function SalesChart({ orders }: { orders: ChartOrder[] }) {
           </div>
           <div className="flex gap-2">
             {([7, 14, 30] as Range[]).map((r) => (
-              <button key={r} type="button" className={`${btn} ${range === r ? on : off}`} onClick={() => setRange(r)}>
+              <button key={r} type="button" className={`${btn} ${range === r ? on : off}`} onClick={() => {
+                  setRange(r);
+                  setActive(null);
+                }}>
                 {r} din
               </button>
             ))}
@@ -281,17 +336,17 @@ export default function SalesChart({ orders }: { orders: ChartOrder[] }) {
       </div>
 
       {/* Chart: left me price / orders ka meter (scale), beech me bars */}
-      <div className="relative mt-6 pl-12">
+      <div className="relative mt-5 pl-11 sm:mt-6 sm:pl-12">
         {/* Bars */}
         <div className="relative flex gap-1 border-b border-border/80 sm:gap-1.5" style={{ height: BAR_AREA + 20 }}>
         {/* Y axis meter (bars ke hi container me, taaki 0 line bars ke neeche se mile) */}
-        <div className="pointer-events-none absolute inset-y-0 right-0 -left-12" aria-hidden>
+        <div className="pointer-events-none absolute inset-y-0 right-0 -left-11 sm:-left-12" aria-hidden>
           {ticks.map((t) => (
             <div key={t} className="absolute inset-x-0" style={{ bottom: (t / max) * BAR_AREA }}>
               <span className="absolute left-0 w-10 -translate-y-1/2 text-right text-[11px] text-muted-foreground">
                 {axisFmt(t)}
               </span>
-              {t > 0 && <div className="ml-12 border-t border-dashed border-border/70" />}
+              {t > 0 && <div className="ml-11 border-t border-dashed border-border/70 sm:ml-12" />}
             </div>
           ))}
         </div>
@@ -301,18 +356,16 @@ export default function SalesChart({ orders }: { orders: ChartOrder[] }) {
             const total = dayTotal(d);
             const h = total > 0 ? Math.max(6, (total / max) * BAR_AREA) : 0;
             const segs = stack.filter((s) => pick(d, s) > 0);
-            const pays: { label: string; b: Bucket; color: string }[] = [
-              { label: 'COD', b: d.cod, color: 'text-amber-800' },
-              { label: 'Prepaid', b: d.prepaid, color: 'text-green-800' },
-              { label: 'Partial', b: d.partial, color: 'text-violet-800' },
-            ];
             return (
               <div
                 key={d.key}
                 className="relative flex min-w-0 flex-1 flex-col justify-end"
-                onMouseEnter={() => setActive(i)}
-                onMouseLeave={() => setActive(null)}
-                onClick={() => setActive(active === i ? null : i)}
+                onPointerEnter={(e) => e.pointerType === 'mouse' && setActive(i)}
+                onPointerLeave={(e) => e.pointerType === 'mouse' && setActive(null)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setActive((cur) => (cur === i ? null : i));
+                }}
               >
                 {isToday && total > 0 && (
                   <span className="mb-1 text-center text-[11px] text-muted-foreground">
@@ -336,50 +389,11 @@ export default function SalesChart({ orders }: { orders: ChartOrder[] }) {
 
                 {active === i && (
                   <div
-                    className={`pointer-events-none absolute top-0 z-20 w-60 rounded-lg border border-border bg-popover p-2.5 text-xs shadow-lg ${
+                    className={`pointer-events-none absolute top-0 z-20 hidden w-60 rounded-lg border border-border bg-popover p-2.5 text-xs shadow-lg sm:block ${
                       i > shown.length / 2 ? 'right-full mr-1' : 'left-full ml-1'
                     }`}
                   >
-                    <p className="font-semibold">
-                      {d.date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
-                      {isToday ? ' (Aaj)' : ''}
-                    </p>
-                    {d.totalCount === 0 ? (
-                      <p className="mt-1 text-muted-foreground">Koi order nahi</p>
-                    ) : (
-                      <>
-                        <p className="mt-0.5 text-sm font-bold">
-                          {formatINR(d.totalValue)} <span className="text-xs font-medium text-muted-foreground">· {d.totalCount} orders</span>
-                        </p>
-
-                        <p className="mt-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Store</p>
-                        {stack
-                          .filter((s) => (d.count[s] ?? 0) > 0)
-                          .map((s) => (
-                            <p key={s} className="mt-0.5 flex items-center justify-between gap-2">
-                              <span className="flex items-center gap-1.5">
-                                <span className="inline-block h-2 w-2 rounded-sm" style={{ backgroundColor: colorOf(s) }} />
-                                {STORES.find((x) => x.id === s)?.name ?? s}
-                              </span>
-                              <span>
-                                {d.count[s]} · {formatINR(d.value[s] ?? 0)}
-                              </span>
-                            </p>
-                          ))}
-
-                        <p className="mt-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Payment</p>
-                        {pays
-                          .filter((p) => p.b.count > 0)
-                          .map((p) => (
-                            <p key={p.label} className="mt-0.5 flex items-center justify-between gap-2">
-                              <span className={`font-medium ${p.color}`}>{p.label}</span>
-                              <span>
-                                {p.b.count} · {formatINR(p.b.value)}
-                              </span>
-                            </p>
-                          ))}
-                      </>
-                    )}
+                    {tipBody(d, isToday)}
                   </div>
                 )}
               </div>
@@ -404,6 +418,27 @@ export default function SalesChart({ orders }: { orders: ChartOrder[] }) {
             );
           })}
         </div>
+      </div>
+
+      {/* Phone par: bar dabane se us din ki detail yahan dikhti hai (hover nahi hota) */}
+      <div className="mt-3 sm:hidden" aria-live="polite">
+        {active !== null && shown[active] ? (
+          <div className="rounded-lg border border-border bg-popover p-3 text-xs shadow-sm">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">{tipBody(shown[active], shown[active] === today)}</div>
+              <button
+                type="button"
+                onClick={() => setActive(null)}
+                aria-label="Detail band karein"
+                className="-mr-1 -mt-1 rounded-md p-1.5 text-muted-foreground hover:bg-muted"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        ) : (
+          <p className="text-center text-[11px] text-muted-foreground">Kisi bhi bar ko dabayein, us din ki detail dikhegi</p>
+        )}
       </div>
 
       {/* Legend */}

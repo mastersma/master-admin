@@ -104,7 +104,7 @@ export function OrderProfitControl({ order, onSaved }: { order: ProfitUiOrder; o
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto">
+        <DialogContent className="max-h-[90dvh] max-w-md overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Cost price &amp; profit</DialogTitle>
             <DialogDescription>Is order ka total cost price daalein, profit apne aap nikal jayega.</DialogDescription>

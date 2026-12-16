@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import NotificationBell from "@/components/admin/notification-bell";
@@ -28,6 +28,20 @@ const GROUPS = [
 export function AdminShell({ children, signOut }: { children: ReactNode; signOut: () => Promise<void> }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+
+  // Drawer khula ho to peeche ka page scroll na ho; Esc se band (link dabane par band ho hi jata hai)
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
   const all = GROUPS.flatMap((g) => g.items);
   const current = all.find((i) => (i.href === "/admin" ? pathname === i.href : pathname.startsWith(i.href)));
 
@@ -58,7 +72,7 @@ export function AdminShell({ children, signOut }: { children: ReactNode; signOut
                       href={item.href}
                       onClick={() => setOpen(false)}
                       aria-current={active ? "page" : undefined}
-                      className={`flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium transition-colors ${
+                      className={`flex w-full items-center gap-2.5 rounded-md px-3 py-2.5 text-left text-sm font-medium transition-colors lg:py-2 ${
                         active
                           ? "bg-primary text-primary-foreground shadow-sm"
                           : "text-foreground/80 hover:bg-accent hover:text-accent-foreground"
@@ -93,22 +107,22 @@ export function AdminShell({ children, signOut }: { children: ReactNode; signOut
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} aria-hidden="true" />
-          <aside className="absolute left-0 top-0 h-full w-72 bg-card shadow-xl">
+          <aside className="absolute left-0 top-0 flex h-full w-[85%] max-w-72 flex-col bg-card pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] shadow-xl">
             <div className="flex justify-end px-3 pt-3">
               <button type="button" onClick={() => setOpen(false)} aria-label="Close menu"
                 className="rounded-md p-2 text-muted-foreground hover:bg-accent">
                 <X className="h-5 w-5" />
               </button>
             </div>
-            {sidebar}
+            <div className="min-h-0 flex-1">{sidebar}</div>
           </aside>
         </div>
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-border bg-card/95 px-4 py-3.5 backdrop-blur sm:px-6 lg:hidden">
+        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-border bg-card/95 px-3 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] backdrop-blur sm:px-6 lg:hidden">
           <button type="button" onClick={() => setOpen(true)} aria-label="Open menu"
-            className="rounded-md p-2 text-foreground hover:bg-accent">
+            className="-ml-1 rounded-md p-2.5 text-foreground hover:bg-accent">
             <Menu className="h-5 w-5" />
           </button>
           <p className="font-serif text-base font-bold text-primary">{current?.label ?? "Admin"}</p>
@@ -119,7 +133,7 @@ export function AdminShell({ children, signOut }: { children: ReactNode; signOut
         <div className="sticky top-0 z-30 hidden justify-end border-b border-border bg-card/95 px-8 py-2 backdrop-blur lg:flex">
           <NotificationBell />
         </div>
-        <main className="mx-auto w-full max-w-6xl has-[[data-wide]]:max-w-[110rem] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</main>
+        <main className="mx-auto w-full max-w-6xl has-[[data-wide]]:max-w-[110rem] flex-1 px-3 py-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-6 lg:px-8 lg:py-8">{children}</main>
       </div>
     </div>
   );

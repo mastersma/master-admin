@@ -5,7 +5,7 @@ export function PageHeader({ title, subtitle, action }: { title: string; subtitl
     <header className="mb-6">
       <p className="text-xs font-semibold uppercase tracking-[0.2em] text-secondary">Admin</p>
       <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-serif text-3xl font-bold text-primary sm:text-4xl">{title}</h1>
+        <h1 className="font-serif text-2xl font-bold text-primary sm:text-4xl">{title}</h1>
         {action}
       </div>
       {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
