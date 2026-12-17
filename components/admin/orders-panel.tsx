@@ -467,14 +467,44 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
     const url = qs ? `${pathname}?${qs}` : pathname;
     window.history[push ? 'pushState' : 'replaceState'](null, '', url);
   };
+  const pendingScroll = useRef<string | null>(null);
   const openDetails = (id: string) => {
     openedId.current = id;
+    pendingScroll.current = id;
     setSearchQuery(id);
     setStatusFilter('all');
     setPaymentFilter('all');
     setView('detail', true);
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  // "Order kholein / ship karein" dabane par seedha usi order par le jao.
+  // Page ka scroll container window nahi hota, isliye element ko hi scrollIntoView karte hain.
+  useEffect(() => {
+    const id = pendingScroll.current;
+    if (!id || view !== 'detail' || searchQuery !== id) return;
+    let tries = 0;
+    const find = () => {
+      const all = Array.from(document.querySelectorAll<HTMLElement>(`[data-focus-id="${id.replace(/"/g, '')}"]`));
+      return all.find((el) => el.getClientRects().length > 0) ?? null;
+    };
+    const timer = window.setInterval(() => {
+      tries += 1;
+      const el = find();
+      if (el) {
+        window.clearInterval(timer);
+        pendingScroll.current = null;
+        el.style.scrollMarginTop = '80px';
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        el.classList.add('admin-focus-flash');
+        window.setTimeout(() => el.classList.remove('admin-focus-flash'), 3000);
+      } else if (tries >= 20) {
+        window.clearInterval(timer);
+        pendingScroll.current = null;
+      }
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [view, searchQuery]);
 
   // Bell deep link: narrow the list to exactly the clicked order (search
   // matches on order id) and highlight its row. "Reset" shows everything again.
