@@ -122,3 +122,12 @@ button:not(:disabled), [role="button"]:not(:disabled) {
     @apply inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50;
   }
 }
+
+/* Notification se aaye order / cart ko kuch der highlight karta hai */
+@keyframes admin-focus-flash-kf {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(128, 24, 56, 0); }
+  25%, 65% { box-shadow: 0 0 0 4px rgba(128, 24, 56, 0.45); }
+}
+.admin-focus-flash {
+  animation: admin-focus-flash-kf 1.4s ease-in-out 3;
+}

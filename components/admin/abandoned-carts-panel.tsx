@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { inr } from '@/lib/supplier-order';
+import { useAdminFocus } from '@/components/admin/use-admin-focus';
 
 type Store = { id: string; name: string; domain: string; connected: boolean };
 
@@ -153,7 +154,7 @@ function CartCard({ c, sending, onSend }: { c: Row; sending: boolean; onSend: (c
   const ordered = !c.recovered && !!c.existing_order && !force;
 
   return (
-    <article className={`min-w-0 overflow-hidden rounded-xl border bg-white shadow-sm ${c.recovered ? 'border-emerald-200' : ordered ? 'border-emerald-100' : 'border-amber-200'}`}>
+    <article data-focus-id={c.key} className={`min-w-0 overflow-hidden rounded-xl border bg-white shadow-sm ${c.recovered ? 'border-emerald-200' : ordered ? 'border-emerald-100' : 'border-amber-200'}`}>
       <div className={`h-1 ${c.recovered ? 'bg-emerald-400' : stage > 0 ? 'bg-blue-400' : 'bg-amber-400'}`} />
       <div className="p-3">
         <div className="flex items-start gap-3">
@@ -313,7 +314,7 @@ export default function AbandonedCartsPanel({ stores }: { stores: Store[] }) {
   };
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect, react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, []);
 
@@ -324,6 +325,20 @@ export default function AbandonedCartsPanel({ stores }: { stores: Store[] }) {
     }
     return rows.sort((a, b) => String(b.last_activity_at).localeCompare(String(a.last_activity_at)));
   }, [byStore, stores]);
+
+  // Notification bell se aaye hue cart par jaana: filter saaf karo, list itni lambi karo ki wo dikhe
+  const focusId = useAdminFocus(!loading && all.length > 0);
+  useEffect(() => {
+    if (!focusId) return;
+    const idx = all.findIndex((c) => c.key === focusId);
+    if (idx < 0) return;
+    /* eslint-disable react-hooks/set-state-in-effect */
+    setStoreFilter('all');
+    setStatusFilter('all');
+    setQuery('');
+    setLimit((n) => Math.max(n, idx + 1));
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [focusId, all]);
 
   const inStore = storeFilter === 'all' ? all : all.filter((c) => c.storeId === storeFilter);
   const active = inStore.filter((c) => !c.recovered);

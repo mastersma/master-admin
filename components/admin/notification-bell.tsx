@@ -121,6 +121,15 @@ export default function NotificationBell() {
       router.push(`/admin/orders?focus=${encodeURIComponent(n.ref)}`);
       return;
     }
+    // Abandoned cart: Master ke apne Abandoned Carts page par, wahi cart highlight hoke
+    if (n.type === 'abandoned_cart' && n.ref) {
+      router.push(`/admin/abandoned-carts?focus=${encodeURIComponent(`${n.siteId}:${n.ref}`)}`);
+      return;
+    }
+    if (n.type === 'abandoned_cart') {
+      router.push('/admin/abandoned-carts');
+      return;
+    }
     // Baaki cheezein (messages, tickets, returns...) abhi Master me nahi hain: us store ka admin khulega
     const url = `${n.domain}/admin?section=${encodeURIComponent(n.section)}${n.ref ? `&focus=${encodeURIComponent(n.ref)}` : ''}`;
     window.open(url, '_blank', 'noopener,noreferrer');
