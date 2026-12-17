@@ -107,21 +107,21 @@ const money = (n: number) => (n < 0 ? 'text-red-700' : 'text-emerald-700');
 
 function Tile({ icon, label, value, children, tone }: { icon: React.ReactNode; label: string; value: string; children?: React.ReactNode; tone: string }) {
   return (
-    <div className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm">
-      <div className="flex items-center gap-2">
-        <span className={`flex h-8 w-8 items-center justify-center rounded-xl ${tone}`}>{icon}</span>
-        <p className="text-xs font-medium text-muted-foreground">{label}</p>
+    <div className="min-w-0 rounded-2xl border border-border/60 bg-card p-3 shadow-sm sm:p-4">
+      <div className="flex items-center gap-1.5 sm:gap-2">
+        <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg sm:h-8 sm:w-8 sm:rounded-xl ${tone}`}>{icon}</span>
+        <p className="min-w-0 text-[11px] font-medium leading-tight text-muted-foreground sm:text-xs">{label}</p>
       </div>
-      <p className="mt-3 text-2xl font-bold tracking-tight tabular-nums">{value}</p>
-      <div className="mt-1 space-y-0.5 text-[11px] text-muted-foreground">{children}</div>
+      <p className="mt-2 truncate text-xl font-bold tracking-tight tabular-nums sm:mt-3 sm:text-2xl">{value}</p>
+      <div className="mt-1 space-y-1 text-[10px] text-muted-foreground sm:space-y-0.5 sm:text-[11px]">{children}</div>
     </div>
   );
 }
 
 const Line = ({ label, value }: { label: string; value: string }) => (
-  <p className="flex justify-between gap-2">
-    <span>{label}</span>
-    <span className="font-medium tabular-nums text-foreground">{value}</span>
+  <p className="flex items-start justify-between gap-1.5">
+    <span className="min-w-0 leading-tight">{label}</span>
+    <span className="shrink-0 font-medium tabular-nums text-foreground">{value}</span>
   </p>
 );
 
@@ -203,7 +203,7 @@ export default function ProfitSummary({
       </div>
 
       <div className="grid grid-cols-1 gap-4 p-3 sm:p-5">
-        <div className="grid gap-3 @min-[560px]:grid-cols-2 @min-[980px]:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 sm:gap-3 @min-[980px]:grid-cols-4">
           <Tile icon={<ShoppingBag className="h-4 w-4" />} tone="bg-rose-100 text-rose-800" label="Total order price" value={inr(t.totalSale)}>
             <Line label={`Hisab wale (${t.orders})`} value={inr(t.sale)} />
             {t.missingCount > 0 && <Line label={`Cost baaki (${t.missingCount})`} value={inr(t.missingSale)} />}
