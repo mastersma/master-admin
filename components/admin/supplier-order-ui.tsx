@@ -146,6 +146,9 @@ function ProfitBreakdown({ p, hasCost }: { p: SupplierProfit; hasCost: boolean }
 
 // ── Date timeline shown inside the order row's Date cell ───────────────────
 export function OrderDateTimeline({ order }: { order: SupplierUiOrder }) {
+  // Hook hamesha sabse upar (early return se pehle). Delivered hone par hi date mangwata hai.
+  const isDelivered = order.status === 'delivered';
+  const deliveredAtOf = useDeliveredDates(isDelivered ? [order.id] : []);
   if (!order.created_at) return null;
   const placed = new Date(order.created_at);
   const placedDays = daysBetween(placed);
@@ -154,6 +157,9 @@ export function OrderDateTimeline({ order }: { order: SupplierUiOrder }) {
   const wasShipped = !!ship || ['shipped', 'delivered'].includes(order.status);
   const sup = order.supplier_order;
   const supDate = sup ? parseDateOnly(sup.ordered_on) : null;
+  const deliveredIso = isDelivered ? deliveredAtOf(order.id) ?? (order as any).updated_at ?? null : null;
+  const deliveredDate = deliveredIso ? new Date(deliveredIso) : null;
+  const deliveredValid = !!deliveredDate && !Number.isNaN(deliveredDate.getTime());
 
   const Row = ({ icon, label, children, dim }: { icon: React.ReactNode; label: string; children: React.ReactNode; dim?: boolean }) => (
     <div className={`flex items-start gap-2 ${dim ? 'opacity-60' : ''}`}>
@@ -200,6 +206,25 @@ export function OrderDateTimeline({ order }: { order: SupplierUiOrder }) {
             </>
           ) : (
             <Pill className={ageTone(placedDays)}>Ship baaki · {placedDays <= 0 ? 'aaj ka order' : `${placedDays} din se`}</Pill>
+          )}
+        </Row>
+      )}
+
+      {!dead && isDelivered && (
+        <Row icon={<PackageCheck className="h-3 w-3" />} label="Delivered">
+          {deliveredValid && deliveredDate ? (
+            <>
+              <span className="font-medium">{shortDate(deliveredDate)}</span>
+              <Pill className="bg-emerald-100 text-emerald-800">
+                {(() => {
+                  const d = Math.max(daysBetween(ship ?? placed, deliveredDate), 0);
+                  const base = ship ? 'ship ke baad' : 'order ke baad';
+                  return d === 0 ? 'Usi din' : `${d} din me (${base})`;
+                })()}
+              </Pill>
+            </>
+          ) : (
+            <Pill className="bg-emerald-100 text-emerald-800">Delivered ho gaya</Pill>
           )}
         </Row>
       )}
