@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import NotificationBell from "@/components/admin/notification-bell";
-import { EyeOff, FolderTree, LayoutDashboard, LogOut, Menu, Package, ShoppingCart, Truck, X } from "lucide-react";
+import { EyeOff, FolderTree, LayoutDashboard, LogOut, Menu, Package, ShoppingBasket, ShoppingCart, Truck, X } from "lucide-react";
 
 const GROUPS = [
   { label: "Overview", items: [{ href: "/admin", label: "Dashboard", icon: LayoutDashboard }] },
@@ -15,7 +15,13 @@ const GROUPS = [
       { href: "/admin/categories", label: "Categories", icon: FolderTree },
     ],
   },
-  { label: "Sales", items: [{ href: "/admin/orders", label: "Orders", icon: ShoppingCart }] },
+  {
+    label: "Sales",
+    items: [
+      { href: "/admin/orders", label: "Orders", icon: ShoppingCart },
+      { href: "/admin/abandoned-carts", label: "Abandoned Carts", icon: ShoppingBasket },
+    ],
+  },
   {
     label: "Sourcing",
     items: [

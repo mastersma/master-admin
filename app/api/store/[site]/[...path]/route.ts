@@ -19,6 +19,10 @@ const ALLOWED: [string, RegExp][] = [
   ["GET", /^admin\/international$/],
   ["POST", /^admin\/international\/ship$/],
   ["GET", new RegExp(`^(orders/${ID}/tracking|invoice/${ID})$`)],
+  // Abandoned carts: list, history, aur 1 click recovery email (customize wali alag se store admin me hi)
+  ["GET", /^admin\/abandoned-carts$/],
+  ["GET", new RegExp(`^admin/abandoned-carts/${ID}/emails$`)],
+  ["POST", new RegExp(`^admin/abandoned-carts/${ID}/send$`)],
 ];
 
 const fail = (error: string, status: number) => Response.json({ success: false, error }, { status });
