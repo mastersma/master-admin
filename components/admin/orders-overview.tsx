@@ -307,7 +307,7 @@ export default function OrdersOverview({
       .sort((a, b) => Date.parse(b.o.created_at ?? '') - Date.parse(a.o.created_at ?? ''));
   }, [withStep, stepFilter, paymentFilter, searchQuery, todayOnly, rtoOnly, supplierDone, reviewTab, reviewMap, courierStatus]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const chipBase = 'shrink-0 whitespace-nowrap rounded-full border px-3.5 py-2 text-xs font-medium transition sm:px-3 sm:py-1.5';
+  const chipBase = 'whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-medium transition';
   const chipOn = 'border-primary bg-primary text-primary-foreground';
   const chipOff = 'border-border bg-card text-foreground hover:bg-muted';
 
@@ -484,7 +484,7 @@ export default function OrdersOverview({
             </button>
           )}
         </div>
-        <div className="no-scrollbar -mx-3 flex items-center gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
+        <div className="flex flex-wrap items-center gap-2">
           <button type="button" className={`${chipBase} ${todayOnly ? chipOn : chipOff}`} onClick={() => pickTab(() => setTodayOnly(true), todayOnly)}>
             Aaj ke orders ({sale.count})
           </button>

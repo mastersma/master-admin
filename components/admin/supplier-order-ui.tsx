@@ -360,7 +360,7 @@ export function SupplierOrderControl({ order, onSaved }: { order: SupplierUiOrde
             </Button>
           )}
 
-          <div className="grid gap-3">
+          <div className="grid min-w-0 grid-cols-1 gap-3">
             <label className="text-xs font-medium text-muted-foreground">
               Order date
               <Input type="date" value={date} max={todayLocalISO()} onChange={(e) => setDate(e.target.value)} className="mt-1" />
@@ -504,7 +504,7 @@ export function SupplierQueue({
   if (waiting.length === 0 && inTransit.length === 0 && inWindow.length === 0) return null;
 
   return (
-    <section className="grid gap-5 rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/5 via-background to-background p-3 shadow-sm sm:p-4">
+    <section className="grid min-w-0 grid-cols-1 gap-5 rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/5 via-background to-background p-3 shadow-sm sm:p-4">
       {/* 1. Ship baaki */}
       {waiting.length > 0 && (
         <div>
@@ -520,7 +520,7 @@ export function SupplierQueue({
             </div>
             <span className="rounded-full bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground">{waiting.length}</span>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {waiting.map((o) => (
               <QueueCard key={o.id} o={o} stage="waiting" onOpen={onOpen} />
             ))}
@@ -537,7 +537,7 @@ export function SupplierQueue({
             hint="Delivered hote hi ye neeche chhoti list me chala jayega"
             count={inTransit.length}
           />
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {inTransit.map((o) => (
               <QueueCard key={o.id} o={o} stage="transit" courier={courierStatus[o.id]} onOpen={onOpen} />
             ))}
@@ -554,7 +554,7 @@ export function SupplierQueue({
             hint={`Delivered ke ${RETURN_WINDOW_DAYS} din baad ye list se hat jayega`}
             count={inWindow.length}
           />
-          <ul className="grid gap-1.5">
+          <ul className="grid grid-cols-1 gap-1.5">
             {inWindow.map(({ o, at, left }) => {
               const sup = o.supplier_order!;
               const supDate = parseDateOnly(sup.ordered_on);
@@ -750,7 +750,7 @@ export function SupplierPendingQueue({
   if (aged.length === 0) return null;
 
   return (
-    <section className="grid gap-4 rounded-2xl border border-amber-300/60 bg-gradient-to-br from-amber-50 via-background to-background p-3 shadow-sm sm:p-4">
+    <section className="grid min-w-0 grid-cols-1 gap-4 rounded-2xl border border-amber-300/60 bg-gradient-to-br from-amber-50 via-background to-background p-3 shadow-sm sm:p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-500 text-white">
@@ -768,7 +768,7 @@ export function SupplierPendingQueue({
       {fresh.length > 0 && (
         <div>
           <p className="mb-2 text-xs font-semibold text-muted-foreground">Pichhle {PENDING_FRESH_DAYS} din ke orders ({fresh.length})</p>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {fresh.map(({ o, age }) => {
               const item = o.items[0];
               return (
@@ -783,7 +783,7 @@ export function SupplierPendingQueue({
                         <div className="h-14 w-14 shrink-0 rounded-lg bg-muted" />
                       )}
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold">{item?.product_name || 'Product'}{o.items.length > 1 ? ` +${o.items.length - 1}` : ''}</p>
+                        <p className="line-clamp-2 break-words text-sm font-semibold">{item?.product_name || 'Product'}{o.items.length > 1 ? ` +${o.items.length - 1}` : ''}</p>
                         <p className="truncate text-xs text-muted-foreground">{o.customer_name || 'Guest'} · #{o.id.slice(0, 8).toUpperCase()}</p>
                         <div className="mt-1 flex flex-wrap items-center gap-1">
                           {storeOf(o.id).name && (
@@ -812,28 +812,32 @@ export function SupplierPendingQueue({
       {older.length > 0 && (
         <div>
           <p className="mb-2 text-xs font-semibold text-red-700">{PENDING_FRESH_DAYS} din se purane, jaldi karein ({older.length})</p>
-          <ul className="grid gap-1.5">
+          <ul className="grid grid-cols-1 gap-2">
             {older.map(({ o, age }) => {
               const item = o.items[0];
               return (
-                <li key={o.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-red-200 bg-red-50/60 px-2.5 py-1.5 text-[11px]">
+                <li key={o.id} className="grid min-w-0 grid-cols-[2.5rem_minmax(0,1fr)] items-start gap-x-3 gap-y-2 rounded-lg border border-red-200 bg-red-50/60 p-2.5 text-[11px] sm:flex sm:flex-wrap sm:items-center sm:gap-y-1 sm:px-2.5 sm:py-1.5">
                   {item?.image_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={item.image_url} alt="" className="h-8 w-8 shrink-0 rounded border border-border/60 object-cover" />
+                    <img src={item.image_url} alt="" className="h-10 w-10 shrink-0 rounded border border-border/60 object-cover sm:h-8 sm:w-8" />
                   ) : (
-                    <div className="h-8 w-8 shrink-0 rounded bg-muted" />
+                    <div className="h-10 w-10 shrink-0 rounded bg-muted sm:h-8 sm:w-8" />
                   )}
-                  <div className="min-w-0 flex-1 basis-40">
-                    <p className="truncate text-xs font-semibold">{item?.product_name || 'Product'}{o.items.length > 1 ? ` +${o.items.length - 1}` : ''}</p>
+                  <div className="min-w-0 sm:flex-1 sm:basis-40">
+                    <p className="line-clamp-2 break-words text-xs font-semibold sm:truncate">{item?.product_name || 'Product'}{o.items.length > 1 ? ` +${o.items.length - 1}` : ''}</p>
                     <p className="truncate text-muted-foreground">
                       {o.customer_name || 'Guest'} · #{o.id.slice(0, 8).toUpperCase()}
                       {storeOf(o.id).name ? ` · ${storeOf(o.id).name}` : ''}
                     </p>
                   </div>
-                  <PayTag o={o} />
-                  <span className="font-semibold">{inr(Number(o.total_amount) || 0)}</span>
-                  <span className="rounded-full bg-red-100 px-2 py-0.5 font-bold text-red-700">{age} din purana</span>
-                  <SupplierOrderControl order={o} onSaved={onSaved} />
+                  <div className="col-span-2 flex flex-wrap items-center gap-2 sm:contents">
+                    <PayTag o={o} />
+                    <span className="font-semibold">{inr(Number(o.total_amount) || 0)}</span>
+                    <span className="rounded-full bg-red-100 px-2 py-0.5 font-bold text-red-700">{age} din purana</span>
+                  </div>
+                  <div className="col-span-2 min-w-0 sm:col-auto">
+                    <SupplierOrderControl order={o} onSaved={onSaved} />
+                  </div>
                 </li>
               );
             })}
