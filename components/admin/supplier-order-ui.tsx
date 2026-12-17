@@ -1052,7 +1052,8 @@ export function SupplierPendingQueue({
     .map((o) => ({ o, age: o.created_at ? Math.max(daysBetween(new Date(o.created_at)), 0) : 0 }))
     .sort((a, b) => b.age - a.age); // sabse purana pehle
   const fresh = aged.filter((x) => x.age <= PENDING_FRESH_DAYS).sort((a, b) => b.age - a.age);
-  const older = aged.filter((x) => x.age > PENDING_FRESH_DAYS);
+  // 3 din se purane: sabse kam din wale upar (jaise 6 din), sabse purane neeche (jaise 34 din)
+  const older = aged.filter((x) => x.age > PENDING_FRESH_DAYS).sort((a, b) => a.age - b.age);
   if (aged.length === 0) return null;
 
   return (
