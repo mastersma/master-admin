@@ -980,6 +980,7 @@ function QueueCard({
           </p>
         )}
         {stage === 'transit' && <TransitProgress order={o} fallbackExpected={o.expected_delivery_date} />}
+        {rto && <TransitProgress order={o} mode="rto" returned={o.status === 'returned'} />}
         {rto && (
           <p className="mt-2 rounded-md bg-red-100 px-2 py-1 text-center text-[11px] font-semibold text-red-700">
             {o.status === 'returned' ? 'Parcel wapas aa gaya (RTO)' : 'Courier ne parcel wapas bheja (RTO)'}

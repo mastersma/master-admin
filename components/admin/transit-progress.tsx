@@ -2,7 +2,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Car, CheckCircle2, Loader2, MapPin, PackageCheck, RefreshCw, Truck, Warehouse } from 'lucide-react';
+import { Car, CheckCircle2, Loader2, MapPin, PackageCheck, RefreshCw, RotateCcw, Truck, Warehouse } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { storeApi } from '@/lib/store-context';
 
@@ -112,13 +112,23 @@ function useTracking(orderId: string, order: { tracking_number?: string | null; 
 }
 
 // ── Status -> kaunsa step (0..4) ──
-const STEPS = [
+type Mode = 'forward' | 'rto';
+const FORWARD_STEPS = [
   { label: 'Order', Icon: PackageCheck },
   { label: 'Shipped', Icon: Warehouse },
   { label: 'Raaste me', Icon: Truck },
   { label: 'Out for delivery', Icon: MapPin },
   { label: 'Delivered', Icon: CheckCircle2 },
 ] as const;
+// RTO: parcel wapas seller ke paas aa raha hai
+const RTO_STEPS = [
+  { label: 'Shipped', Icon: Warehouse },
+  { label: 'RTO shuru', Icon: RotateCcw },
+  { label: 'Wapas raaste me', Icon: Truck },
+  { label: 'Origin ke paas', Icon: MapPin },
+  { label: 'Wapas aa gaya', Icon: CheckCircle2 },
+] as const;
+const stepsOf = (mode: Mode) => (mode === 'rto' ? RTO_STEPS : FORWARD_STEPS);
 
 const textOf = (s?: Scan | string) => (typeof s === 'string' ? s : `${s?.status ?? ''} ${s?.instructions ?? ''}`).toLowerCase();
 
@@ -130,15 +140,33 @@ function stepOfText(t: string): number {
   return 1;
 }
 
-function parcelStep(p: Parcel): number {
+// RTO text se step. Sirf wahi text ginte hain jisme rto / return likha ho (aage ka "delivered" nahi).
+function rtoStepOfText(t: string): number {
+  if (!/\brto\b|return/.test(t)) return 0;
+  if (/delivered|received at (origin|seller|warehouse)|returned to (origin|seller|warehouse)|rto-?\s*delivered/.test(t) && !/undelivered|not delivered/.test(t)) return 4;
+  if (/out for delivery|\bofd\b|dispatched/.test(t)) return 3;
+  if (/in transit|reached|arrived|departed|\bhub\b|forwarded|bagged|connected|despatched|facility|origin/.test(t)) return 2;
+  return 1;
+}
+
+function parcelStep(p: Parcel, mode: Mode = 'forward', returned = false): number {
+  if (mode === 'rto') {
+    if (returned) return 4;
+    let step = 1;
+    const cur = rtoStepOfText(textOf(p.currentStatus));
+    step = Math.max(step, cur);
+    for (const sc of p.scans) step = Math.max(step, rtoStepOfText(textOf(sc)));
+    return step;
+  }
   if (!p.tracked) return 1;
   let step = stepOfText(textOf(p.currentStatus));
   for (const s of p.scans) step = Math.max(step, stepOfText(textOf(s)));
   return step;
 }
 
-function parcelPercent(p: Parcel): number {
-  const step = parcelStep(p);
+function parcelPercent(p: Parcel, mode: Mode = 'forward', returned = false): number {
+  const step = parcelStep(p, mode, returned);
+  if (mode === 'rto') return step === 4 ? 100 : step * 25 + (step === 2 ? 8 : 0);
   let pct = step * 25;
   if (step === 2) pct += Math.min(p.scans.length, 10) * 2; // raaste me jitne zyada scan, utna aage
   if (step === 1) pct += p.tracked ? 5 : 0;
@@ -177,13 +205,15 @@ function productLabel(items: any[]): string {
 }
 
 // ── Ek parcel ka progress bar (car icon bar par chalta hai) ──
-function ProgressBar({ pct, step, loading }: { pct: number; step: number; loading?: boolean }) {
+function ProgressBar({ pct, step, loading, mode = 'forward' }: { pct: number; step: number; loading?: boolean; mode?: Mode }) {
+  const STEPS = stepsOf(mode);
+  const rto = mode === 'rto';
   return (
     <div className="relative px-3 pb-1 pt-5">
       {/* Road */}
-      <div className="relative h-2 rounded-full bg-sky-100">
+      <div className={`relative h-2 rounded-full ${rto ? 'bg-red-100' : 'bg-sky-100'}`}>
         <div
-          className="h-full rounded-full bg-gradient-to-r from-sky-400 to-emerald-500 transition-[width] duration-700 ease-out"
+          className={`h-full rounded-full bg-gradient-to-r ${rto ? 'from-red-400 to-red-600' : 'from-sky-400 to-emerald-500'} transition-[width] duration-700 ease-out`}
           style={{ width: `${pct}%` }}
         />
         {/* 5 step ke dot */}
@@ -191,7 +221,7 @@ function ProgressBar({ pct, step, loading }: { pct: number; step: number; loadin
           <span
             key={s.label}
             className={`absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 ${
-              i <= step ? 'border-white bg-emerald-500' : 'border-white bg-sky-200'
+              i <= step ? `border-white ${rto ? 'bg-red-500' : 'bg-emerald-500'}` : `border-white ${rto ? 'bg-red-200' : 'bg-sky-200'}`
             }`}
             style={{ left: `${i * 25}%` }}
           />
@@ -201,8 +231,8 @@ function ProgressBar({ pct, step, loading }: { pct: number; step: number; loadin
           className="absolute -top-5 -translate-x-1/2 transition-[left] duration-700 ease-out"
           style={{ left: `${Math.min(Math.max(pct, 4), 96)}%` }}
         >
-          <span className={`flex h-6 w-6 items-center justify-center rounded-full bg-sky-600 text-white shadow ring-2 ring-white ${loading ? 'animate-pulse' : ''}`}>
-            <Car className="h-3.5 w-3.5" />
+          <span className={`flex h-6 w-6 items-center justify-center rounded-full ${rto ? 'bg-red-600' : 'bg-sky-600'} text-white shadow ring-2 ring-white ${loading ? 'animate-pulse' : ''}`}>
+            <Car className={`h-3.5 w-3.5 ${rto ? '-scale-x-100' : ''}`} />
           </span>
         </span>
       </div>
@@ -211,7 +241,7 @@ function ProgressBar({ pct, step, loading }: { pct: number; step: number; loadin
         {STEPS.map((s, i) => (
           <span
             key={s.label}
-            className={`min-w-0 px-0.5 text-[9px] font-semibold leading-tight ${i === step ? 'text-sky-800' : i < step ? 'text-emerald-700' : 'text-muted-foreground'}`}
+            className={`min-w-0 px-0.5 text-[9px] font-semibold leading-tight ${i === step ? (rto ? 'text-red-700' : 'text-sky-800') : i < step ? (rto ? 'text-red-600' : 'text-emerald-700') : 'text-muted-foreground'}`}
           >
             {s.label}
           </span>
@@ -221,25 +251,26 @@ function ProgressBar({ pct, step, loading }: { pct: number; step: number; loadin
   );
 }
 
-function ParcelRow({ p, loading, onOpen }: { p: Parcel; loading: boolean; onOpen: () => void }) {
-  const step = parcelStep(p);
-  const pct = parcelPercent(p);
-  const exp = fmtDate(p.expectedDeliveryDate);
+function ParcelRow({ p, loading, onOpen, mode, returned }: { p: Parcel; loading: boolean; onOpen: () => void; mode: Mode; returned: boolean }) {
+  const step = parcelStep(p, mode, returned);
+  const pct = parcelPercent(p, mode, returned);
+  const rto = mode === 'rto';
+  const exp = rto ? '' : fmtDate(p.expectedDeliveryDate);
   return (
     <button
       type="button"
       onClick={onOpen}
       title="Poori tracking dekhein"
-      className="block w-full min-w-0 rounded-lg border border-sky-200 bg-white/80 p-2 text-left transition hover:bg-white hover:shadow-sm"
+      className={`block w-full min-w-0 rounded-lg border ${rto ? 'border-red-200' : 'border-sky-200'} bg-white/80 p-2 text-left transition hover:bg-white hover:shadow-sm`}
     >
       <div className="flex min-w-0 items-center justify-between gap-2">
         <p className="min-w-0 truncate text-[11px] font-semibold">{productLabel(p.items)}</p>
-        <span className="shrink-0 rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-800">{pct}%</span>
+        <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${rto ? 'bg-red-100 text-red-700' : 'bg-sky-100 text-sky-800'}`}>{pct}%</span>
       </div>
-      <ProgressBar pct={pct} step={step} loading={loading} />
+      <ProgressBar pct={pct} step={step} loading={loading} mode={mode} />
       <div className="mt-1 flex min-w-0 flex-wrap items-center justify-between gap-x-2 text-[10px] text-muted-foreground">
         <span className="min-w-0 truncate font-medium text-foreground">
-          {loading && !p.tracked ? 'Tracking load ho rahi hai…' : step === 3 ? '🚚 Out for delivery, aaj aa sakta hai' : p.currentStatus || 'Shipped'}
+          {loading && !p.tracked ? 'Tracking load ho rahi hai…' : rto ? (step === 4 ? 'Parcel wapas aa gaya ✓' : p.currentStatus || 'RTO shuru hua') : step === 3 ? '🚚 Out for delivery, aaj aa sakta hai' : p.currentStatus || 'Shipped'}
           {p.currentLocation ? ` · ${p.currentLocation}` : ''}
         </span>
         {exp && <span className="shrink-0">Expected: {exp}</span>}
@@ -257,7 +288,11 @@ function TrackingDialog({
   loading,
   remaining,
   onRefresh,
+  mode,
+  returned,
 }: {
+  mode: Mode;
+  returned: boolean;
   open: boolean;
   onOpenChange: (v: boolean) => void;
   parcels: Parcel[];
@@ -289,9 +324,11 @@ function TrackingDialog({
 
         <div className="space-y-4">
           {shown.map((p) => {
-            const step = parcelStep(p);
+            const step = parcelStep(p, mode, returned);
+            const rto = mode === 'rto';
             const scans = sortedScans(p.scans);
-            const ofdScan = scans.find((s) => stepOfText(textOf(s)) === 3);
+            const ofdScan = scans.find((s) => (rto ? rtoStepOfText(textOf(s)) : stepOfText(textOf(s))) === 3);
+            const rtoStartScan = [...scans].reverse().find((s) => rtoStepOfText(textOf(s)) >= 1);
             const exp = fmtDate(p.expectedDeliveryDate);
             return (
               <div key={p.key} className="min-w-0 rounded-lg border border-border/70 p-3">
@@ -302,20 +339,35 @@ function TrackingDialog({
                   {p.waybill ? ` · #${p.waybill}` : ''}
                 </p>
 
-                <ProgressBar pct={parcelPercent(p)} step={step} loading={loading} />
+                <ProgressBar pct={parcelPercent(p, mode, returned)} step={step} loading={loading} mode={mode} />
 
-                <div className="mt-2 grid grid-cols-2 gap-2 text-center">
-                  <div className={`rounded-md px-2 py-1.5 ${step === 3 ? 'bg-amber-100 text-amber-900' : step > 3 ? 'bg-emerald-100 text-emerald-800' : 'bg-muted text-muted-foreground'}`}>
-                    <p className="text-[10px] font-medium">Out for delivery</p>
-                    <p className="text-xs font-bold">
-                      {step >= 3 ? (ofdScan?.dateTime ? fmtDateTime(ofdScan.dateTime) : 'Haan') : 'Abhi nahi'}
-                    </p>
+                {rto ? (
+                  <div className="mt-2 grid grid-cols-2 gap-2 text-center">
+                    <div className="rounded-md bg-red-50 px-2 py-1.5 text-red-800">
+                      <p className="text-[10px] font-medium">RTO shuru hua</p>
+                      <p className="text-xs font-bold">{rtoStartScan?.dateTime ? fmtDateTime(rtoStartScan.dateTime) : 'Haan'}</p>
+                    </div>
+                    <div className={`rounded-md px-2 py-1.5 ${step === 4 ? 'bg-emerald-100 text-emerald-800' : step === 3 ? 'bg-amber-100 text-amber-900' : 'bg-muted text-muted-foreground'}`}>
+                      <p className="text-[10px] font-medium">{step === 4 ? 'Wapas aa gaya' : 'Out for delivery (seller ko)'}</p>
+                      <p className="text-xs font-bold">
+                        {step === 4 ? 'Parcel pahunch gaya ✓' : step === 3 ? (ofdScan?.dateTime ? fmtDateTime(ofdScan.dateTime) : 'Haan') : 'Abhi nahi'}
+                      </p>
+                    </div>
                   </div>
-                  <div className="rounded-md bg-sky-50 px-2 py-1.5 text-sky-900">
-                    <p className="text-[10px] font-medium">Expected delivery</p>
-                    <p className="text-xs font-bold">{step === 4 ? 'Delivered ✓' : exp || 'Courier ne abhi nahi bataya'}</p>
+                ) : (
+                  <div className="mt-2 grid grid-cols-2 gap-2 text-center">
+                    <div className={`rounded-md px-2 py-1.5 ${step === 3 ? 'bg-amber-100 text-amber-900' : step > 3 ? 'bg-emerald-100 text-emerald-800' : 'bg-muted text-muted-foreground'}`}>
+                      <p className="text-[10px] font-medium">Out for delivery</p>
+                      <p className="text-xs font-bold">
+                        {step >= 3 ? (ofdScan?.dateTime ? fmtDateTime(ofdScan.dateTime) : 'Haan') : 'Abhi nahi'}
+                      </p>
+                    </div>
+                    <div className="rounded-md bg-sky-50 px-2 py-1.5 text-sky-900">
+                      <p className="text-[10px] font-medium">Expected delivery</p>
+                      <p className="text-xs font-bold">{step === 4 ? 'Delivered ✓' : exp || 'Courier ne abhi nahi bataya'}</p>
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {p.currentStatus && (
                   <p className="mt-2 flex flex-wrap items-center gap-1 rounded-md bg-sky-50 px-2 py-1 text-xs font-semibold text-sky-900">
@@ -366,9 +418,14 @@ function TrackingDialog({
 export function TransitProgress({
   order,
   fallbackExpected,
+  mode = 'forward',
+  returned = false,
 }: {
   order: { id: string; tracking_number?: string | null; items: any[] };
   fallbackExpected?: string | null;
+  mode?: Mode;
+  /** RTO: parcel wapas aa chuka (order status 'returned') */
+  returned?: boolean;
 }) {
   const hasTracking = !!order.tracking_number;
   const { state, refresh } = useTracking(order.id, order, hasTracking);
@@ -402,6 +459,8 @@ export function TransitProgress({
           key={p.key}
           p={{ ...p, expectedDeliveryDate: p.expectedDeliveryDate ?? fallbackExpected ?? undefined }}
           loading={state.loading}
+          mode={mode}
+          returned={returned}
           onOpen={() => {
             setFocus(p.key);
             setOpen(true);
@@ -410,6 +469,8 @@ export function TransitProgress({
       ))}
       {state.remaining > 0 && <p className="text-center text-[10px] font-medium text-amber-800">+ {state.remaining} item agle lot me ship honge</p>}
       <TrackingDialog
+        mode={mode}
+        returned={returned}
         open={open}
         onOpenChange={setOpen}
         parcels={parcels.map((p) => ({ ...p, expectedDeliveryDate: p.expectedDeliveryDate ?? fallbackExpected ?? undefined }))}
