@@ -208,7 +208,16 @@ export function OrderDateTimeline({ order }: { order: SupplierUiOrder }) {
 }
 
 // ── Button + popup inside the Product cell ─────────────────────────────────
-export function SupplierOrderControl({ order, onSaved }: { order: SupplierUiOrder; onSaved: () => void }) {
+export function SupplierOrderControl({
+  order,
+  onSaved,
+  renderTrigger,
+}: {
+  order: SupplierUiOrder;
+  onSaved: () => void;
+  // Diya ho to chips ki jagah ye trigger dikhta hai (jaise queue card ka Meesho / WhatsApp tag), popup wahi khulta hai
+  renderTrigger?: (openPopup: () => void) => React.ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const seller = whatsappSeller(order);
   const sup = order.supplier_order;
@@ -275,6 +284,9 @@ export function SupplierOrderControl({ order, onSaved }: { order: SupplierUiOrde
 
   return (
     <>
+      {renderTrigger ? (
+        renderTrigger(() => openDialog())
+      ) : (
       <div className="mt-1.5 flex flex-wrap items-center gap-1">
         {!dead && <ProfitBadge order={order} />}
         {sup ? (
@@ -313,6 +325,7 @@ export function SupplierOrderControl({ order, onSaved }: { order: SupplierUiOrde
           </>
         )}
       </div>
+      )}
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90dvh] max-w-md overflow-y-auto">
@@ -467,10 +480,13 @@ function SectionTitle({ icon, title, hint, count }: { icon: React.ReactNode; tit
 export function SupplierQueue({
   orders,
   onOpen,
+  onSaved,
   courierStatus = {},
 }: {
   orders: SupplierUiOrder[];
   onOpen: (orderId: string) => void;
+  // Diya ho to card ke Meesho / WhatsApp tag par supplier order popup khulta hai
+  onSaved?: () => void;
   // Order id -> courier ka latest status (live tracking), RTO / raaste ka haal dikhane ke liye
   courierStatus?: Record<string, string>;
 }) {
@@ -525,7 +541,7 @@ export function SupplierQueue({
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {trackingWaiting.map((o) => (
-              <QueueCard key={o.id} o={o} stage="waiting" onOpen={onOpen} />
+              <QueueCard key={o.id} o={o} stage="waiting" onOpen={onOpen} onSaved={onSaved} />
             ))}
           </div>
         </div>
@@ -548,7 +564,7 @@ export function SupplierQueue({
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {waiting.map((o) => (
-              <QueueCard key={o.id} o={o} stage="waiting" onOpen={onOpen} />
+              <QueueCard key={o.id} o={o} stage="waiting" onOpen={onOpen} onSaved={onSaved} />
             ))}
           </div>
         </div>
@@ -565,7 +581,7 @@ export function SupplierQueue({
           />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {inTransit.map((o) => (
-              <QueueCard key={o.id} o={o} stage="transit" courier={courierStatus[o.id]} onOpen={onOpen} />
+              <QueueCard key={o.id} o={o} stage="transit" courier={courierStatus[o.id]} onOpen={onOpen} onSaved={onSaved} />
             ))}
           </div>
         </div>
@@ -641,11 +657,13 @@ function QueueCard({
   stage,
   courier,
   onOpen,
+  onSaved,
 }: {
   o: SupplierUiOrder;
   stage: 'waiting' | 'transit';
   courier?: string;
   onOpen: (orderId: string) => void;
+  onSaved?: () => void;
 }) {
   const sup = o.supplier_order!;
   const placed = o.created_at ? new Date(o.created_at) : new Date();
@@ -678,7 +696,24 @@ function QueueCard({
               {storeOf(o.id).name && (
                 <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-white">{storeOf(o.id).name}</span>
               )}
-              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${style.chip}`}>{SUPPLIER_LABEL[sup.source]}</span>
+              {onSaved ? (
+                <SupplierOrderControl
+                  order={o}
+                  onSaved={onSaved}
+                  renderTrigger={(openPopup) => (
+                    <button
+                      type="button"
+                      onClick={openPopup}
+                      title="Supplier order edit karein"
+                      className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold underline-offset-2 hover:underline ${style.chip}`}
+                    >
+                      {SUPPLIER_LABEL[sup.source]}
+                    </button>
+                  )}
+                />
+              ) : (
+                <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${style.chip}`}>{SUPPLIER_LABEL[sup.source]}</span>
+              )}
               {sup.meesho_order_id && <span className="rounded bg-white/80 px-1.5 py-0.5 font-mono text-[10px]">#{sup.meesho_order_id}</span>}
               {transit && courier && (
                 <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${rto ? 'bg-red-600 text-white' : 'bg-sky-100 text-sky-800'}`}>{courier}</span>

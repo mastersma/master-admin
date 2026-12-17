@@ -939,7 +939,7 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
             <span className="text-xs text-muted-foreground">Yahan saare buttons hain (status, invoice, delete, tracking).</span>
           </div>
       <ProfitSummary orders={orders as any} courierStatus={courierStatus} onOpen={focusOrder} />
-      <SupplierQueue orders={orders as any} onOpen={focusOrder} courierStatus={courierStatus} />
+      <SupplierQueue orders={orders as any} onOpen={focusOrder} onSaved={load} courierStatus={courierStatus} />
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <div className="rounded-lg border border-border/60 bg-card p-3 sm:p-4">
           <p className="text-xs text-muted-foreground">Total Orders</p>

@@ -461,7 +461,7 @@ export default function OrdersOverview({
       <SupplierPendingQueue orders={orders.filter((o) => getStep(o).key === 'supplier') as any} onSaved={onReload} />
 
       {/* Supplier ko order ho gaya, ship baaki */}
-      <SupplierQueue orders={orders as any} onOpen={onDetails} courierStatus={courierStatus} />
+      <SupplierQueue orders={orders as any} onOpen={onDetails} onSaved={onReload} courierStatus={courierStatus} />
 
       {/* Search + filters */}
       <section className="grid min-w-0 grid-cols-1 gap-3">
