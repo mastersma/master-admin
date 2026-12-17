@@ -112,7 +112,7 @@ function useTracking(orderId: string, order: { tracking_number?: string | null; 
 }
 
 // ── Status -> kaunsa step (0..4) ──
-type Mode = 'forward' | 'rto';
+type Mode = 'forward' | 'rto' | 'pending';
 const FORWARD_STEPS = [
   { label: 'Order', Icon: PackageCheck },
   { label: 'Shipped', Icon: Warehouse },
@@ -128,7 +128,15 @@ const RTO_STEPS = [
   { label: 'Origin ke paas', Icon: MapPin },
   { label: 'Wapas aa gaya', Icon: CheckCircle2 },
 ] as const;
-const stepsOf = (mode: Mode) => (mode === 'rto' ? RTO_STEPS : FORWARD_STEPS);
+// Ship se pehle: customer ka order -> supplier ko order -> ship baaki
+const PENDING_STEPS = [
+  { label: 'Customer order', Icon: PackageCheck },
+  { label: 'Supplier ko order', Icon: Warehouse },
+  { label: 'Ship', Icon: Truck },
+  { label: 'Raaste me', Icon: MapPin },
+  { label: 'Delivered', Icon: CheckCircle2 },
+] as const;
+const stepsOf = (mode: Mode) => (mode === 'rto' ? RTO_STEPS : mode === 'pending' ? PENDING_STEPS : FORWARD_STEPS);
 
 const textOf = (s?: Scan | string) => (typeof s === 'string' ? s : `${s?.status ?? ''} ${s?.instructions ?? ''}`).toLowerCase();
 
@@ -158,6 +166,7 @@ function parcelStep(p: Parcel, mode: Mode = 'forward', returned = false): number
     for (const sc of p.scans) step = Math.max(step, rtoStepOfText(textOf(sc)));
     return step;
   }
+  if (returned) return 4; // delivered card: poora ho chuka
   if (!p.tracked) return 1;
   let step = stepOfText(textOf(p.currentStatus));
   for (const s of p.scans) step = Math.max(step, stepOfText(textOf(s)));
@@ -255,7 +264,7 @@ function ParcelRow({ p, loading, onOpen, mode, returned }: { p: Parcel; loading:
   const step = parcelStep(p, mode, returned);
   const pct = parcelPercent(p, mode, returned);
   const rto = mode === 'rto';
-  const exp = rto ? '' : fmtDate(p.expectedDeliveryDate);
+  const exp = rto || step === 4 ? '' : fmtDate(p.expectedDeliveryDate);
   return (
     <button
       type="button"
@@ -270,7 +279,7 @@ function ParcelRow({ p, loading, onOpen, mode, returned }: { p: Parcel; loading:
       <ProgressBar pct={pct} step={step} loading={loading} mode={mode} />
       <div className="mt-1 flex min-w-0 flex-wrap items-center justify-between gap-x-2 text-[10px] text-muted-foreground">
         <span className="min-w-0 truncate font-medium text-foreground">
-          {loading && !p.tracked ? 'Tracking load ho rahi hai…' : rto ? (step === 4 ? 'Parcel wapas aa gaya ✓' : p.currentStatus || 'RTO shuru hua') : step === 3 ? '🚚 Out for delivery, aaj aa sakta hai' : p.currentStatus || 'Shipped'}
+          {loading && !p.tracked ? 'Tracking load ho rahi hai…' : !rto && step === 4 ? 'Delivered ✓' : rto ? (step === 4 ? 'Parcel wapas aa gaya ✓' : p.currentStatus || 'RTO shuru hua') : step === 3 ? '🚚 Out for delivery, aaj aa sakta hai' : p.currentStatus || 'Shipped'}
           {p.currentLocation ? ` · ${p.currentLocation}` : ''}
         </span>
         {exp && <span className="shrink-0">Expected: {exp}</span>}
@@ -479,6 +488,22 @@ export function TransitProgress({
         remaining={state.remaining}
         onRefresh={() => refresh()}
       />
+    </div>
+  );
+}
+
+// ── Ship se pehle wale cards (tracking baaki / ship baaki): ek simple bar, car supplier order par khada ──
+export function PendingProgress({ trackingWait }: { trackingWait?: boolean }) {
+  return (
+    <div className="mt-2 rounded-lg border border-violet-200 bg-white/80 p-2">
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <p className="min-w-0 truncate text-[11px] font-semibold">Shipping progress</p>
+        <span className="shrink-0 rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-bold text-violet-800">25%</span>
+      </div>
+      <ProgressBar pct={25} step={1} mode="pending" />
+      <p className="mt-1 text-[10px] font-medium text-foreground">
+        {trackingWait ? 'Supplier ne order le liya · Tracking ID aana baaki' : 'Supplier ko order ho gaya · ship hone ka intezaar'}
+      </p>
     </div>
   );
 }

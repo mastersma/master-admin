@@ -13,7 +13,7 @@ import {
   daysBetween, inr, packNote, parseDateOnly, plainNote, shortDate, todayLocalISO, trackingOf, waDigits,
 } from '@/lib/supplier-order';
 import { storeApi, storeOf } from '@/lib/store-context';
-import { TransitProgress } from '@/components/admin/transit-progress';
+import { PendingProgress, TransitProgress } from '@/components/admin/transit-progress';
 
 // Minimal shape of the admin Order this file needs (keeps it decoupled from
 // the very large Order type inside orders-panel.tsx).
@@ -981,6 +981,8 @@ function QueueCard({
         )}
         {stage === 'transit' && <TransitProgress order={o} fallbackExpected={o.expected_delivery_date} />}
         {rto && <TransitProgress order={o} mode="rto" returned={o.status === 'returned'} />}
+        {stage === 'delivered' && <TransitProgress order={o} returned />}
+        {waitingStage && <PendingProgress trackingWait={trackingWait} />}
         {rto && (
           <p className="mt-2 rounded-md bg-red-100 px-2 py-1 text-center text-[11px] font-semibold text-red-700">
             {o.status === 'returned' ? 'Parcel wapas aa gaya (RTO)' : 'Courier ne parcel wapas bheja (RTO)'}
