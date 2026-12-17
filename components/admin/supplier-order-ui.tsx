@@ -651,6 +651,21 @@ export function SupplierQueue({
   );
 }
 
+// Timeline ka ek khana: bada number (kitne din), neeche chhota label aur date, taaki ek jhalak me dikhe
+function TimelineStat({ icon, label, big, unit, date, muted }: { icon: React.ReactNode; label: string; big: string; unit: string; date: string; muted?: boolean }) {
+  return (
+    <li className="flex min-w-0 flex-col items-center rounded-lg bg-white/70 px-1 py-1.5">
+      <span className="flex items-center gap-1 text-[10px] font-medium text-muted-foreground">
+        {icon}
+        {label}
+      </span>
+      <span className={`mt-1 text-2xl font-extrabold leading-none tabular-nums ${muted ? 'text-muted-foreground' : 'text-foreground'}`}>{big}</span>
+      <span className="mt-0.5 text-[10px] font-semibold leading-tight">{unit || '\u00a0'}</span>
+      <span className="text-[10px] leading-tight text-muted-foreground">{date || '\u00a0'}</span>
+    </li>
+  );
+}
+
 // Ek order ka card: stage 'waiting' = ship baaki, 'transit' = ship ho gaya par delivered nahi
 function QueueCard({
   o,
@@ -732,31 +747,38 @@ function QueueCard({
         </div>
 
         {/* Progress: customer -> supplier -> ship (-> delivered baaki) */}
-        <ol className="mt-3 grid grid-cols-3 gap-1 text-center text-[10px]">
-          <li>
-            <span className="mx-auto mb-1 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground"><ShoppingBag className="h-3 w-3" /></span>
-            <span className="block font-semibold">{shortDate(placed)}</span>
-            <span className="text-muted-foreground">Customer · {agoLabel(sinceCustomer)}</span>
-          </li>
-          <li>
-            <span className={`mx-auto mb-1 flex h-5 w-5 items-center justify-center rounded-full text-white ${style.accent}`}><Store className="h-3 w-3" /></span>
-            <span className="block font-semibold">{shortDate(supDate)}</span>
-            <span className="text-muted-foreground">Supplier · {agoLabel(waited)}</span>
-          </li>
+        <ol className="mt-3 grid grid-cols-3 gap-1.5 text-center">
+          <TimelineStat
+            icon={<span className="flex h-4 w-4 items-center justify-center rounded-full bg-primary text-primary-foreground"><ShoppingBag className="h-2.5 w-2.5" /></span>}
+            label="Customer"
+            big={sinceCustomer <= 0 ? 'Aaj' : String(sinceCustomer)}
+            unit={sinceCustomer <= 0 ? '' : 'din pehle'}
+            date={shortDate(placed)}
+          />
+          <TimelineStat
+            icon={<span className={`flex h-4 w-4 items-center justify-center rounded-full text-white ${style.accent}`}><Store className="h-2.5 w-2.5" /></span>}
+            label="Supplier"
+            big={waited <= 0 ? 'Aaj' : String(waited)}
+            unit={waited <= 0 ? '' : 'din pehle'}
+            date={shortDate(supDate)}
+          />
           {transit ? (
-            <li>
-              <span className="mx-auto mb-1 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-white"><Truck className="h-3 w-3" /></span>
-              <span className="block font-semibold">{ship ? shortDate(ship) : 'Shipped'}</span>
-              <span className="text-muted-foreground">
-                {ship ? `Supplier se ${Math.max(daysBetween(supDate, ship), 0)} din me ship` : 'Ship ho gaya'}
-              </span>
-            </li>
+            <TimelineStat
+              icon={<span className="flex h-4 w-4 items-center justify-center rounded-full bg-emerald-600 text-white"><Truck className="h-2.5 w-2.5" /></span>}
+              label="Ship"
+              big={ship ? String(Math.max(daysBetween(supDate, ship), 0)) : '✓'}
+              unit={ship ? 'din me ship' : 'ship ho gaya'}
+              date={ship ? shortDate(ship) : ''}
+            />
           ) : (
-            <li>
-              <span className="mx-auto mb-1 flex h-5 w-5 items-center justify-center rounded-full border-2 border-dashed border-muted-foreground/40 text-muted-foreground"><Truck className="h-3 w-3" /></span>
-              <span className="block font-semibold text-muted-foreground">{trackingWait ? 'Tracking baaki' : 'Ship baaki'}</span>
-              <span className="text-muted-foreground">{trackingWait ? 'Meesho se aana baaki' : 'abhi nahi'}</span>
-            </li>
+            <TimelineStat
+              muted
+              icon={<span className="flex h-4 w-4 items-center justify-center rounded-full border-2 border-dashed border-muted-foreground/40 text-muted-foreground"><Truck className="h-2.5 w-2.5" /></span>}
+              label="Ship"
+              big="–"
+              unit={trackingWait ? 'tracking baaki' : 'ship baaki'}
+              date={trackingWait ? 'Meesho se aana baaki' : 'abhi nahi'}
+            />
           )}
         </ol>
 
