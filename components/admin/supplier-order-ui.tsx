@@ -478,6 +478,9 @@ export function SupplierQueue({
   const waiting = withSup
     .filter((o) => !isLeftQueue(o))
     .sort((a, b) => a.supplier_order!.ordered_on.localeCompare(b.supplier_order!.ordered_on)); // oldest first
+  // Meesho select hua to tracking aane tak alag section me; baaki (WhatsApp) "ship baaki" me
+  const trackingWaiting = waiting.filter((o) => o.supplier_order!.source === 'meesho');
+  const shipWaiting = waiting.filter((o) => o.supplier_order!.source !== 'meesho');
   // Ship ho chuka par abhi delivered nahi
   const inTransit = withSup
     .filter((o) => isLeftQueue(o) && o.status !== 'delivered' && !['returned'].includes(o.status))
@@ -505,20 +508,43 @@ export function SupplierQueue({
 
   return (
     <section className="grid min-w-0 grid-cols-1 gap-5 rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/5 via-background to-background p-3 shadow-sm sm:p-4">
-      {/* 1. Ship baaki */}
-      {waiting.length > 0 && (
+      {/* 0. Meesho: order ho gaya, tracking baaki (sabse upar) */}
+      {trackingWaiting.length > 0 && (
         <div>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-foreground">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-fuchsia-500 text-white">
+                <Clock className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="font-serif text-base font-bold leading-tight text-primary sm:text-lg">Supplier ko order ho gaya, Tracking baaki</h2>
+                <p className="text-[11px] text-muted-foreground">Meesho order. Tracking aate hi ship karke &quot;raaste me&quot; bhej dein</p>
+              </div>
+            </div>
+            <span className="rounded-full bg-fuchsia-500 px-2.5 py-1 text-xs font-bold text-white">{trackingWaiting.length}</span>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {trackingWaiting.map((o) => (
+              <QueueCard key={o.id} o={o} stage="waiting" onOpen={onOpen} />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 1. Ship baaki */}
+      {shipWaiting.length > 0 && (
+        <div>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
                 <PackageCheck className="h-4 w-4" />
               </span>
-              <div>
+              <div className="min-w-0">
                 <h2 className="font-serif text-base font-bold leading-tight text-primary sm:text-lg">Supplier ko order ho gaya, ship baaki</h2>
                 <p className="text-[11px] text-muted-foreground">Ship hote hi order neeche &quot;raaste me&quot; me chala jayega</p>
               </div>
             </div>
-            <span className="rounded-full bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground">{waiting.length}</span>
+            <span className="rounded-full bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground">{shipWaiting.length}</span>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {waiting.map((o) => (
@@ -632,6 +658,7 @@ function QueueCard({
   const item = o.items[0];
   const style = SRC_STYLE[sup.source];
   const transit = stage === 'transit';
+  const trackingWait = !transit && sup.source === 'meesho';
 
   return (
     <article className={`overflow-hidden rounded-xl border bg-gradient-to-br ${rto ? 'from-red-50 to-white border-red-300' : style.card} shadow-sm`}>
@@ -692,8 +719,8 @@ function QueueCard({
           ) : (
             <li>
               <span className="mx-auto mb-1 flex h-5 w-5 items-center justify-center rounded-full border-2 border-dashed border-muted-foreground/40 text-muted-foreground"><Truck className="h-3 w-3" /></span>
-              <span className="block font-semibold text-muted-foreground">Ship baaki</span>
-              <span className="text-muted-foreground">abhi nahi</span>
+              <span className="block font-semibold text-muted-foreground">{trackingWait ? 'Tracking baaki' : 'Ship baaki'}</span>
+              <span className="text-muted-foreground">{trackingWait ? 'Meesho se aana baaki' : 'abhi nahi'}</span>
             </li>
           )}
         </ol>
