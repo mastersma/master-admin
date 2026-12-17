@@ -249,6 +249,7 @@ export function SupplierOrderControl({
   const [source, setSource] = useState<SupplierSource>(sup?.source ?? (seller ? 'whatsapp' : 'meesho'));
   const [date, setDate] = useState(sup?.ordered_on ?? todayLocalISO());
   const [meeshoId, setMeeshoId] = useState(sup?.meesho_order_id ?? '');
+  const [trackingId, setTrackingId] = useState(sup?.tracking_id ?? '');
   const [note, setNote] = useState(sup?.note ?? '');
   const [costPrice, setCostPrice] = useState(costOf(order) != null ? String(costOf(order)) : '');
   const [extraShipping, setExtraShipping] = useState(sup?.extra_shipping ? String(sup.extra_shipping) : '');
@@ -263,6 +264,7 @@ export function SupplierOrderControl({
     setSource(src ?? sup?.source ?? (seller ? 'whatsapp' : 'meesho'));
     setDate(sup?.ordered_on ?? todayLocalISO());
     setMeeshoId(sup?.meesho_order_id ?? '');
+    setTrackingId(sup?.tracking_id ?? '');
     setNote(sup?.note ?? '');
     setCostPrice(costOf(order) != null ? String(costOf(order)) : '');
     setExtraShipping(sup?.extra_shipping ? String(sup.extra_shipping) : '');
@@ -275,12 +277,14 @@ export function SupplierOrderControl({
       const res = await fetch(storeApi(order.id, `/admin/orders/${order.id}/supplier-order`), {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: method === 'PUT' ? JSON.stringify({ source, ordered_on: date, meesho_order_id: meeshoId, note, cost_price: costPrice.trim() === '' ? null : costPrice, extra_shipping: extraShipping.trim() === '' ? null : extraShipping }) : undefined,
+        body: method === 'PUT' ? JSON.stringify({ source, ordered_on: date, meesho_order_id: meeshoId, tracking_id: source === 'meesho' ? trackingId : '', note, cost_price: costPrice.trim() === '' ? null : costPrice, extra_shipping: extraShipping.trim() === '' ? null : extraShipping }) : undefined,
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || 'Save nahi hua');
       if (method === 'PUT' && Number(extraShipping) > 0 && body.supplier_order?.extra_shipping == null) {
         toast.error('Baaki save ho gaya, par additional shipping nahi: is store ki website abhi update nahi hui');
+      } else if (method === 'PUT' && source === 'meesho' && trackingId.trim() !== '' && body.supplier_order?.tracking_id == null) {
+        toast.error('Baaki save ho gaya, par tracking ID nahi: is store ki website abhi update nahi hui');
       } else {
         toast.success(method === 'PUT' ? 'Supplier order save ho gaya' : 'Supplier order hata diya');
       }
@@ -409,6 +413,12 @@ export function SupplierOrderControl({
                 <Input value={meeshoId} onChange={(e) => setMeeshoId(e.target.value)} placeholder="jaise 1234567890123456789" className="mt-1" />
               </label>
             )}
+            {source === 'meesho' && (
+              <label className="text-xs font-medium text-muted-foreground">
+                Tracking ID (Meesho se aane par; tab tak khali chhodein)
+                <Input value={trackingId} onChange={(e) => setTrackingId(e.target.value)} placeholder="jaise 29492010004196" className="mt-1 font-mono" />
+              </label>
+            )}
             <label className="text-xs font-medium text-muted-foreground">
               Cost price ₹ (supplier ko diya, is order ka total)
               <Input type="number" inputMode="decimal" min="0" step="0.01" value={costPrice} onChange={(e) => setCostPrice(e.target.value)} placeholder="jaise 850" className="mt-1" />
@@ -520,8 +530,11 @@ export function SupplierQueue({
     .filter((o) => !isLeftQueue(o))
     .sort((a, b) => a.supplier_order!.ordered_on.localeCompare(b.supplier_order!.ordered_on)); // oldest first
   // Meesho select hua to tracking aane tak alag section me; baaki (WhatsApp) "ship baaki" me
-  const trackingWaiting = waiting.filter((o) => o.supplier_order!.source === 'meesho');
-  const shipWaiting = waiting.filter((o) => o.supplier_order!.source !== 'meesho');
+  // Meesho order tab tak "tracking baaki" me jab tak tracking ID save na ho; ID aate hi "ship baaki" me chala jata hai.
+  // WhatsApp seedha "ship baaki" me aata hai (tracking ID ka step nahi).
+  const isTrackingWait = (o: SupplierUiOrder) => o.supplier_order!.source === 'meesho' && !o.supplier_order!.tracking_id;
+  const trackingWaiting = waiting.filter(isTrackingWait);
+  const shipWaiting = waiting.filter((o) => !isTrackingWait(o));
   // Ship ho chuka par abhi delivered nahi
   const inTransit = withSup
     .filter((o) => isLeftQueue(o) && o.status !== 'delivered' && !['returned'].includes(o.status))
@@ -559,7 +572,7 @@ export function SupplierQueue({
               </span>
               <div className="min-w-0">
                 <h2 className="font-serif text-base font-bold leading-tight text-primary sm:text-lg">Supplier ko order ho gaya, Tracking baaki</h2>
-                <p className="text-[11px] text-muted-foreground">Meesho order. Tracking aate hi ship karke &quot;raaste me&quot; bhej dein</p>
+                <p className="text-[11px] text-muted-foreground">Meesho order. Tracking ID aate hi Meesho tag dabake daal dein, order neeche &quot;ship baaki&quot; me chala jayega</p>
               </div>
             </div>
             <span className="rounded-full bg-fuchsia-500 px-2.5 py-1 text-xs font-bold text-white">{trackingWaiting.length}</span>
@@ -588,7 +601,7 @@ export function SupplierQueue({
             <span className="rounded-full bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground">{shipWaiting.length}</span>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {waiting.map((o) => (
+            {shipWaiting.map((o) => (
               <QueueCard key={o.id} o={o} stage="waiting" onOpen={onOpen} onSaved={onSaved} />
             ))}
           </div>
@@ -716,7 +729,7 @@ function QueueCard({
   const item = o.items[0];
   const style = SRC_STYLE[sup.source];
   const transit = stage === 'transit';
-  const trackingWait = !transit && sup.source === 'meesho';
+  const trackingWait = !transit && sup.source === 'meesho' && !sup.tracking_id;
 
   return (
     <article className={`overflow-hidden rounded-xl border bg-gradient-to-br ${rto ? 'from-red-50 to-white border-red-300' : style.card} shadow-sm`}>
@@ -755,6 +768,7 @@ function QueueCard({
                 <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${style.chip}`}>{SUPPLIER_LABEL[sup.source]}</span>
               )}
               {sup.meesho_order_id && <span className="rounded bg-white/80 px-1.5 py-0.5 font-mono text-[10px]">#{sup.meesho_order_id}</span>}
+              {sup.tracking_id && <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-mono text-[10px] text-emerald-800">🚚 {sup.tracking_id}</span>}
               {transit && courier && (
                 <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${rto ? 'bg-red-600 text-white' : 'bg-sky-100 text-sky-800'}`}>{courier}</span>
               )}
@@ -802,7 +816,7 @@ function QueueCard({
               label="Ship"
               big="–"
               unit={trackingWait ? 'tracking baaki' : 'ship baaki'}
-              date={trackingWait ? 'Meesho se aana baaki' : 'abhi nahi'}
+              date={trackingWait ? 'Meesho se aana baaki' : sup.tracking_id ? 'tracking mil gayi' : 'abhi nahi'}
             />
           )}
         </ol>
@@ -818,6 +832,22 @@ function QueueCard({
         )}
 
         {sup.note && <p className="mt-2 truncate text-[11px] italic text-muted-foreground">“{sup.note}”</p>}
+
+        {trackingWait && onSaved && (
+          <SupplierOrderControl
+            order={o}
+            onSaved={onSaved}
+            renderTrigger={(openPopup) => (
+              <button
+                type="button"
+                onClick={openPopup}
+                className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg bg-fuchsia-500 py-1.5 text-xs font-semibold text-white hover:bg-fuchsia-600"
+              >
+                <Truck className="h-3.5 w-3.5" /> Tracking ID daalein
+              </button>
+            )}
+          />
+        )}
 
         <button
           type="button"

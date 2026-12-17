@@ -8,6 +8,8 @@ export interface SupplierOrder {
   /** YYYY-MM-DD, chosen manually by the admin */
   ordered_on: string;
   meesho_order_id?: string | null;
+  /** Meesho ka courier tracking ID (aane par). Khali = "tracking baaki" queue me */
+  tracking_id?: string | null;
   note?: string | null;
   /** Total cost price paid to the supplier for this order (all items), in rupees */
   cost_price?: number | null;
@@ -83,6 +85,7 @@ export function validateSupplierOrder(raw: any): SupplierOrder | string {
     return 'Order date future ki nahi ho sakti';
   }
   const meesho = clean(raw?.meesho_order_id, 60);
+  const tracking = clean(raw?.tracking_id, 60);
   const note = clean(raw?.note, 200);
   const rawCost = raw?.cost_price;
   let cost_price: number | null = null;
@@ -102,6 +105,7 @@ export function validateSupplierOrder(raw: any): SupplierOrder | string {
     source,
     ordered_on,
     meesho_order_id: source === 'meesho' && meesho ? meesho : null,
+    tracking_id: source === 'meesho' && tracking ? tracking : null,
     note: note || null,
     cost_price,
     extra_shipping,
