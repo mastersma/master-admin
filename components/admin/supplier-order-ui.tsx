@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
   DEFAULT_SHIPPING_COST, SUPPLIER_LABEL, SUPPLIER_QUEUE_EXIT_STATUSES, SupplierOrder, SupplierProfit, SupplierSource, agoLabel, computeSupplierProfit,
-  daysBetween, inr, parseDateOnly, shortDate, todayLocalISO, waDigits,
+  daysBetween, inr, packNote, parseDateOnly, plainNote, shortDate, todayLocalISO, trackingOf, waDigits,
 } from '@/lib/supplier-order';
 import { storeApi, storeOf } from '@/lib/store-context';
 
@@ -254,8 +254,8 @@ export function SupplierOrderControl({
   const [source, setSource] = useState<SupplierSource>(sup?.source ?? (seller ? 'whatsapp' : 'meesho'));
   const [date, setDate] = useState(sup?.ordered_on ?? todayLocalISO());
   const [meeshoId, setMeeshoId] = useState(sup?.meesho_order_id ?? '');
-  const [trackingId, setTrackingId] = useState(sup?.tracking_id ?? '');
-  const [note, setNote] = useState(sup?.note ?? '');
+  const [trackingId, setTrackingId] = useState(trackingOf(sup));
+  const [note, setNote] = useState(plainNote(sup));
   const [costPrice, setCostPrice] = useState(costOf(order) != null ? String(costOf(order)) : '');
   const [extraShipping, setExtraShipping] = useState(sup?.extra_shipping ? String(sup.extra_shipping) : '');
   const [saving, setSaving] = useState(false);
@@ -269,8 +269,8 @@ export function SupplierOrderControl({
     setSource(src ?? sup?.source ?? (seller ? 'whatsapp' : 'meesho'));
     setDate(sup?.ordered_on ?? todayLocalISO());
     setMeeshoId(sup?.meesho_order_id ?? '');
-    setTrackingId(sup?.tracking_id ?? '');
-    setNote(sup?.note ?? '');
+    setTrackingId(trackingOf(sup));
+    setNote(plainNote(sup));
     setCostPrice(costOf(order) != null ? String(costOf(order)) : '');
     setExtraShipping(sup?.extra_shipping ? String(sup.extra_shipping) : '');
     setOpen(true);
@@ -282,14 +282,12 @@ export function SupplierOrderControl({
       const res = await fetch(storeApi(order.id, `/admin/orders/${order.id}/supplier-order`), {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: method === 'PUT' ? JSON.stringify({ source, ordered_on: date, meesho_order_id: meeshoId, tracking_id: source === 'meesho' ? trackingId : '', note, cost_price: costPrice.trim() === '' ? null : costPrice, extra_shipping: extraShipping.trim() === '' ? null : extraShipping }) : undefined,
+        body: method === 'PUT' ? JSON.stringify({ source, ordered_on: date, meesho_order_id: meeshoId, tracking_id: source === 'meesho' ? trackingId : '', note: packNote(note, source === 'meesho' ? trackingId : ''), cost_price: costPrice.trim() === '' ? null : costPrice, extra_shipping: extraShipping.trim() === '' ? null : extraShipping }) : undefined,
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || 'Save nahi hua');
       if (method === 'PUT' && Number(extraShipping) > 0 && body.supplier_order?.extra_shipping == null) {
         toast.error('Baaki save ho gaya, par additional shipping nahi: is store ki website abhi update nahi hui');
-      } else if (method === 'PUT' && source === 'meesho' && trackingId.trim() !== '' && body.supplier_order?.tracking_id == null) {
-        toast.error('Baaki save ho gaya, par tracking ID nahi: is store ki website abhi update nahi hui');
       } else {
         toast.success(method === 'PUT' ? 'Supplier order save ho gaya' : 'Supplier order hata diya');
       }
@@ -435,7 +433,7 @@ export function SupplierOrderControl({
             {livePreview && <ProfitBreakdown p={livePreview} hasCost={hasCost} />}
             <label className="text-xs font-medium text-muted-foreground">
               Note (optional)
-              <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="jaise advance diya, 2 din me dispatch" className="mt-1" />
+              <Input value={note} maxLength={120} onChange={(e) => setNote(e.target.value)} placeholder="jaise advance diya, 2 din me dispatch" className="mt-1" />
             </label>
           </div>
 
@@ -671,7 +669,7 @@ export function SupplierQueue({
     .sort((a, b) => a.supplier_order!.ordered_on.localeCompare(b.supplier_order!.ordered_on)); // oldest first
   // Meesho order tab tak "tracking baaki" me jab tak tracking ID save na ho; ID aate hi "ship baaki" me chala jata hai.
   // WhatsApp seedha "ship baaki" me aata hai (tracking ID ka step nahi).
-  const isTrackingWait = (o: SupplierUiOrder) => o.supplier_order!.source === 'meesho' && !o.supplier_order!.tracking_id;
+  const isTrackingWait = (o: SupplierUiOrder) => o.supplier_order!.source === 'meesho' && !trackingOf(o.supplier_order);
   const trackingWaiting = waiting.filter(isTrackingWait);
   const shipWaiting = waiting.filter((o) => !isTrackingWait(o));
 
@@ -890,7 +888,7 @@ function QueueCard({
                 />
               )}
               {sup?.meesho_order_id && <span className="rounded bg-white/80 px-1.5 py-0.5 font-mono text-[10px]">#{sup.meesho_order_id}</span>}
-              {sup?.tracking_id && <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-mono text-[10px] text-emerald-800">🚚 {sup.tracking_id}</span>}
+              {trackingOf(sup) && <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-mono text-[10px] text-emerald-800">🚚 {trackingOf(sup)}</span>}
               {transit && courier && (
                 <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${rto ? 'bg-red-600 text-white' : 'bg-sky-100 text-sky-800'}`}>{courier}</span>
               )}
@@ -952,7 +950,7 @@ function QueueCard({
               label="Ship"
               big="–"
               unit={trackingWait ? 'tracking baaki' : 'ship baaki'}
-              date={trackingWait ? 'Meesho se aana baaki' : sup?.tracking_id ? 'tracking mil gayi' : 'abhi nahi'}
+              date={trackingWait ? 'Meesho se aana baaki' : trackingOf(sup) ? 'tracking mil gayi' : 'abhi nahi'}
             />
           ) : (
             <TimelineStat
@@ -1000,7 +998,7 @@ function QueueCard({
           <div className="mt-2"><ProfitBadge order={o} className="w-full justify-center py-1 text-xs" /></div>
         )}
 
-        {sup?.note && <p className="mt-2 truncate text-[11px] italic text-muted-foreground">“{sup.note}”</p>}
+        {plainNote(sup) && <p className="mt-2 truncate text-[11px] italic text-muted-foreground">“{plainNote(sup)}”</p>}
 
         {trackingWait && onSaved && (
           <SupplierOrderControl

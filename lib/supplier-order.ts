@@ -72,6 +72,29 @@ export function todayLocalISO(): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+// ── Tracking ID ka backup ──────────────────────────────────────────────────
+// Agar kisi store ki website abhi `tracking_id` save nahi karti, to wahi ID note ke shuru me
+// "[[trk:ID]]" likh ke bhi save hoti hai (note wo field hai jo har store pehle se save karta hai).
+// Padhte waqt pehle tracking_id, na ho to note ka marker. Dikhane / edit ke liye marker hata dete hain.
+const TRK_RE = /^\[\[trk:([^\]]{1,60})\]\]\s*/;
+
+export function trackingOf(sup?: SupplierOrder | null): string {
+  if (!sup) return '';
+  return (sup.tracking_id || sup.note?.match(TRK_RE)?.[1] || '').trim();
+}
+
+/** Note, marker ke bina (jo admin ne khud likha) */
+export function plainNote(sup?: SupplierOrder | null): string {
+  return (sup?.note ?? '').replace(TRK_RE, '');
+}
+
+/** Save ke liye note: tracking ID ho to marker ke saath, warna sirf note. 200 akshar se zyada nahi. */
+export function packNote(note: string, tracking: string): string {
+  const t = tracking.replace(/[[\]]/g, '').trim().slice(0, 60);
+  const n = note.trim();
+  return t ? `[[trk:${t}]] ${n}`.trim().slice(0, 200) : n.slice(0, 200);
+}
+
 /** Returns a sanitised SupplierOrder or an error string. */
 export function validateSupplierOrder(raw: any): SupplierOrder | string {
   const source = raw?.source;
