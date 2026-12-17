@@ -609,12 +609,12 @@ function SmallDeliveredList({ items, onOpen }: { items: DeliveredItem[]; onOpen:
       </p>
       <ul className="grid grid-cols-1 gap-1.5">
         {rows.map(({ o, at, since }) => {
-          const sup = o.supplier_order!;
-          const supDate = parseDateOnly(sup.ordered_on);
+          const sup = o.supplier_order;
+          const supDate = sup ? parseDateOnly(sup.ordered_on) : null;
           const ship = shippedAt(o);
           const item = o.items[0];
           const parts: string[] = [];
-          if (ship) parts.push(`Supplier → ship ${Math.max(daysBetween(supDate, ship), 0)}d`);
+          if (ship && supDate) parts.push(`Supplier → ship ${Math.max(daysBetween(supDate, ship), 0)}d`);
           if (ship) parts.push(`ship → delivered ${Math.max(daysBetween(ship, at), 0)}d`);
           return (
             <li key={o.id} className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-2.5 py-1.5 text-[11px] ${S.row}`}>
@@ -633,7 +633,7 @@ function SmallDeliveredList({ items, onOpen }: { items: DeliveredItem[]; onOpen:
               </div>
               <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-800">Delivered {shortDate(at)} · {since} din pehle</span>
               {parts.length > 0 && <span className="text-muted-foreground">{parts.join(' · ')}</span>}
-              {computeSupplierProfit(o, costOf(o), sup.extra_shipping) && <ProfitBadge order={o} className="py-0.5 text-[10px]" />}
+              {computeSupplierProfit(o, costOf(o), sup?.extra_shipping) && <ProfitBadge order={o} className="py-0.5 text-[10px]" />}
               <button type="button" onClick={() => onOpen(o.id)} className="rounded-md border border-border/70 bg-white px-2 py-1 font-medium text-primary hover:bg-muted">
                 Dekhein
               </button>
@@ -664,6 +664,8 @@ export function SupplierQueue({
   courierStatus?: Record<string, string>;
 }) {
   const withSup = orders.filter((o) => o.supplier_order && !isDead(o));
+  // Ship ke baad ke sections (raaste me, delivered, RTO) me supplier entry ho ya na ho, har order dikhta hai
+  const alive = orders.filter((o) => !isDead(o));
   const waiting = withSup
     .filter((o) => !isLeftQueue(o))
     .sort((a, b) => a.supplier_order!.ordered_on.localeCompare(b.supplier_order!.ordered_on)); // oldest first
@@ -675,19 +677,20 @@ export function SupplierQueue({
 
   const byShipDate = (a: SupplierUiOrder, b: SupplierUiOrder) => (shippedAt(a)?.getTime() ?? 0) - (shippedAt(b)?.getTime() ?? 0);
   // RTO: courier ne wapas bheja ya status 'returned' (customer return nahi)
-  const rto = withSup
+  const rto = alive
     .filter((o) => o.status !== 'delivered' && ((o.status === 'returned' && !o._return_status) || (isLeftQueue(o) && isRtoText(courierStatus[o.id]))))
     .sort(byShipDate);
   const rtoIds = new Set(rto.map((o) => o.id));
   // Ship ho chuka par abhi delivered nahi (RTO alag section me)
-  const inTransit = withSup
+  const inTransit = alive
     .filter((o) => isLeftQueue(o) && o.status !== 'delivered' && o.status !== 'returned' && !rtoIds.has(o.id))
     .sort(byShipDate);
 
   // Delivered + customer return: pichhle ~2 mahine ke hi check karte hain
-  const deliveredAll = withSup.filter((o) => {
-    if (o.status !== 'delivered' && !(o.status === 'returned' && o._return_status)) return false;
-    return (o.created_at ? daysBetween(new Date(o.created_at)) : 0) <= 60;
+  // (return wale 'refunded' bhi: return ke baad refund ho jane par status badal sakta hai)
+  const deliveredAll = orders.filter((o) => {
+    if (o.status === 'delivered') return true;
+    return !!o._return_status && ['returned', 'refunded'].includes(o.status);
   });
   // Delivered ki date sirf unhi ke liye mangwate hain jo abhi kaam ke hain (updated_at delivered se purana nahi hota)
   const needDate = deliveredAll
@@ -816,16 +819,16 @@ function QueueCard({
   onOpen: (orderId: string) => void;
   onSaved?: () => void;
 }) {
-  const sup = o.supplier_order!;
+  const sup = o.supplier_order ?? null;
   const S = STAGE[stage];
   const placed = o.created_at ? new Date(o.created_at) : new Date();
-  const supDate = parseDateOnly(sup.ordered_on);
-  const waited = daysBetween(supDate);
+  const supDate = sup ? parseDateOnly(sup.ordered_on) : null;
+  const waited = supDate ? daysBetween(supDate) : 0;
   const sinceCustomer = daysBetween(placed);
   const ship = shippedAt(o);
   const inTransitDays = ship ? daysBetween(ship) : 0;
   const item = o.items[0];
-  const style = SRC_STYLE[sup.source];
+  const style = sup ? SRC_STYLE[sup.source] : null;
   const waitingStage = stage === 'tracking' || stage === 'ship';
   const trackingWait = stage === 'tracking';
   const rto = stage === 'rto';
@@ -852,7 +855,7 @@ function QueueCard({
               {storeOf(o.id).name && (
                 <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-white">{storeOf(o.id).name}</span>
               )}
-              {onSaved ? (
+              {sup && style && (onSaved ? (
                 <SupplierOrderControl
                   order={o}
                   onSaved={onSaved}
@@ -869,9 +872,25 @@ function QueueCard({
                 />
               ) : (
                 <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${style.chip}`}>{SUPPLIER_LABEL[sup.source]}</span>
+              ))}
+              {!sup && onSaved && (
+                <SupplierOrderControl
+                  order={o}
+                  onSaved={onSaved}
+                  renderTrigger={(openPopup) => (
+                    <button
+                      type="button"
+                      onClick={openPopup}
+                      title="Supplier / cost price save karein"
+                      className="rounded-full border border-dashed border-slate-400 bg-white/80 px-2 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-white"
+                    >
+                      Supplier entry nahi · daalein
+                    </button>
+                  )}
+                />
               )}
-              {sup.meesho_order_id && <span className="rounded bg-white/80 px-1.5 py-0.5 font-mono text-[10px]">#{sup.meesho_order_id}</span>}
-              {sup.tracking_id && <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-mono text-[10px] text-emerald-800">🚚 {sup.tracking_id}</span>}
+              {sup?.meesho_order_id && <span className="rounded bg-white/80 px-1.5 py-0.5 font-mono text-[10px]">#{sup.meesho_order_id}</span>}
+              {sup?.tracking_id && <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-mono text-[10px] text-emerald-800">🚚 {sup.tracking_id}</span>}
               {transit && courier && (
                 <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${rto ? 'bg-red-600 text-white' : 'bg-sky-100 text-sky-800'}`}>{courier}</span>
               )}
@@ -908,7 +927,7 @@ function QueueCard({
             unit={sinceCustomer <= 0 ? '' : 'din pehle'}
             date={shortDate(placed)}
           />
-          {!afterDelivery && (
+          {!afterDelivery && (supDate && style ? (
             <TimelineStat
               icon={<span className={`flex h-4 w-4 items-center justify-center rounded-full text-white ${style.accent}`}><Store className="h-2.5 w-2.5" /></span>}
               label="Supplier"
@@ -916,7 +935,16 @@ function QueueCard({
               unit={waited <= 0 ? '' : 'din pehle'}
               date={shortDate(supDate)}
             />
-          )}
+          ) : (
+            <TimelineStat
+              muted
+              icon={<span className="flex h-4 w-4 items-center justify-center rounded-full border-2 border-dashed border-muted-foreground/40 text-muted-foreground"><Store className="h-2.5 w-2.5" /></span>}
+              label="Supplier"
+              big="–"
+              unit="entry nahi"
+              date=""
+            />
+          ))}
           {waitingStage ? (
             <TimelineStat
               muted
@@ -924,14 +952,14 @@ function QueueCard({
               label="Ship"
               big="–"
               unit={trackingWait ? 'tracking baaki' : 'ship baaki'}
-              date={trackingWait ? 'Meesho se aana baaki' : sup.tracking_id ? 'tracking mil gayi' : 'abhi nahi'}
+              date={trackingWait ? 'Meesho se aana baaki' : sup?.tracking_id ? 'tracking mil gayi' : 'abhi nahi'}
             />
           ) : (
             <TimelineStat
               icon={<span className="flex h-4 w-4 items-center justify-center rounded-full bg-emerald-600 text-white"><Truck className="h-2.5 w-2.5" /></span>}
               label="Ship"
-              big={ship ? String(Math.max(daysBetween(supDate, ship), 0)) : '✓'}
-              unit={ship ? 'din me ship' : 'ship ho gaya'}
+              big={ship ? String(Math.max(daysBetween(supDate ?? placed, ship), 0)) : '✓'}
+              unit={ship ? (supDate ? 'din me ship' : 'din me ship (order se)') : 'ship ho gaya'}
               date={ship ? shortDate(ship) : ''}
             />
           )}
@@ -968,11 +996,11 @@ function QueueCard({
           </p>
         )}
 
-        {computeSupplierProfit(o, costOf(o), sup.extra_shipping) && (
+        {computeSupplierProfit(o, costOf(o), sup?.extra_shipping) && (
           <div className="mt-2"><ProfitBadge order={o} className="w-full justify-center py-1 text-xs" /></div>
         )}
 
-        {sup.note && <p className="mt-2 truncate text-[11px] italic text-muted-foreground">“{sup.note}”</p>}
+        {sup?.note && <p className="mt-2 truncate text-[11px] italic text-muted-foreground">“{sup.note}”</p>}
 
         {trackingWait && onSaved && (
           <SupplierOrderControl
