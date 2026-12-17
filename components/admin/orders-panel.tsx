@@ -859,7 +859,7 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
   };
 
   return (
-    <div data-wide className="@container grid gap-6">
+    <div data-wide className="@container grid min-w-0 grid-cols-1 gap-6">
       {(loading || problems.length > 0) && (
         <div role="status" className="space-y-1 rounded-lg border border-border/60 bg-card p-3 text-sm">
           {loading && <p>Orders load ho rahe hain…</p>}

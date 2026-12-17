@@ -119,7 +119,7 @@ export function AdminShell({ children, signOut }: { children: ReactNode; signOut
         </div>
       )}
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex w-full min-w-0 flex-1 flex-col overflow-x-clip">
         <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-border bg-card/95 px-3 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] backdrop-blur sm:px-6 lg:hidden">
           <button type="button" onClick={() => setOpen(true)} aria-label="Open menu"
             className="-ml-1 rounded-md p-2.5 text-foreground hover:bg-accent">

@@ -312,12 +312,12 @@ export default function OrdersOverview({
   const chipOff = 'border-border bg-card text-foreground hover:bg-muted';
 
   return (
-    <div className="grid gap-6">
+    <div className="grid min-w-0 grid-cols-1 gap-6">
       {/* Sabse upar: din-ba-din sale chart (sab stores) */}
       <SalesChart orders={allOrders} />
 
       {/* 0. Aaj ki sale */}
-      <section className="grid gap-2">
+      <section className="grid min-w-0 grid-cols-1 gap-2">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-sm font-semibold">Aaj ki sale (sab stores)</h2>
           <p className="text-xs text-muted-foreground">
@@ -362,7 +362,7 @@ export default function OrdersOverview({
       </section>
 
       {/* 1. Kis store se order aaya */}
-      <section className="grid gap-2">
+      <section className="grid min-w-0 grid-cols-1 gap-2">
         <h2 className="text-sm font-semibold">1. Kis store se order aaya</h2>
         <div className="grid grid-cols-1 gap-3 @min-[560px]:grid-cols-3">
           {stores.map((st) => {
@@ -423,7 +423,7 @@ export default function OrdersOverview({
       </section>
 
       {/* 2. Aaj kya karna hai */}
-      <section className="grid gap-2">
+      <section className="grid min-w-0 grid-cols-1 gap-2">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-sm font-semibold">2. Aaj kya karna hai</h2>
           {lateCount > 0 && (
@@ -464,7 +464,7 @@ export default function OrdersOverview({
       <SupplierQueue orders={orders as any} onOpen={onDetails} courierStatus={courierStatus} />
 
       {/* Search + filters */}
-      <section className="grid gap-3">
+      <section className="grid min-w-0 grid-cols-1 gap-3">
         <div className="relative w-full sm:max-w-sm">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
