@@ -468,6 +468,13 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
     window.history[push ? 'pushState' : 'replaceState'](null, '', url);
   };
   const pendingScroll = useRef<string | null>(null);
+  const [scrollTick, setScrollTick] = useState(0);
+  // Old view me bhi: order chuno, list us order par filter karo aur seedha wahin scroll karo
+  const focusOrder = (id: string) => {
+    pendingScroll.current = id;
+    setSearchQuery(id);
+    setScrollTick((t) => t + 1);
+  };
   const openDetails = (id: string) => {
     openedId.current = id;
     pendingScroll.current = id;
@@ -504,7 +511,7 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
       }
     }, 100);
     return () => window.clearInterval(timer);
-  }, [view, searchQuery]);
+  }, [view, searchQuery, scrollTick]);
 
   // Bell deep link: narrow the list to exactly the clicked order (search
   // matches on order id) and highlight its row. "Reset" shows everything again.
@@ -931,8 +938,8 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
             </Button>
             <span className="text-xs text-muted-foreground">Yahan saare buttons hain (status, invoice, delete, tracking).</span>
           </div>
-      <ProfitSummary orders={orders as any} courierStatus={courierStatus} onOpen={(id) => setSearchQuery(id)} />
-      <SupplierQueue orders={orders as any} onOpen={(id) => setSearchQuery(id)} courierStatus={courierStatus} />
+      <ProfitSummary orders={orders as any} courierStatus={courierStatus} onOpen={focusOrder} />
+      <SupplierQueue orders={orders as any} onOpen={focusOrder} courierStatus={courierStatus} />
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <div className="rounded-lg border border-border/60 bg-card p-3 sm:p-4">
           <p className="text-xs text-muted-foreground">Total Orders</p>
