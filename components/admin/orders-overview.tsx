@@ -364,7 +364,7 @@ export default function OrdersOverview({
       {/* 1. Kis store se order aaya */}
       <section className="grid min-w-0 grid-cols-1 gap-2">
         <h2 className="text-sm font-semibold">1. Kis store se order aaya</h2>
-        <div className="grid grid-cols-1 gap-3 @min-[560px]:grid-cols-3">
+        <div className="grid grid-cols-2 gap-2 sm:gap-3 @min-[560px]:grid-cols-3">
           {stores.map((st) => {
             const mine = allOrders.filter((o) => siteOf(o.id) === st.id);
             const today = mine.filter((o) => isToday(o.created_at)).length;
@@ -395,16 +395,16 @@ export default function OrdersOverview({
                   setLimit(PAGE);
                 }}
                 aria-pressed={active}
-                className={`w-full rounded-xl border p-3.5 text-left transition sm:p-4 ${style.card} ${active ? 'ring-2 ring-primary' : 'hover:brightness-[0.98]'}`}
+                className={`w-full min-w-0 rounded-xl border p-3 text-left transition sm:p-4 ${style.card} ${active ? 'ring-2 ring-primary' : 'hover:brightness-[0.98]'}`}
               >
-                <p className="text-sm font-semibold">{st.name}</p>
+                <p className="truncate text-sm font-semibold">{st.name}</p>
                 {st.connected ? (
                   <>
                     <p className="mt-1 text-xl font-bold">{today} naye aaj</p>
                     <p className="text-xs text-muted-foreground">
                       {mine.length} orders · {formatINR(value)}
                     </p>
-                    <div className="mt-3 grid grid-cols-3 gap-1.5">
+                    <div className="mt-3 grid grid-cols-2 gap-1.5 @min-[560px]:grid-cols-3">
                       {mini.map(([label, n, tone]) => (
                         <div key={label} className="rounded-md bg-white/70 px-2 py-1.5">
                           <p className={`text-base font-bold leading-none ${tone}`}>{n}</p>
