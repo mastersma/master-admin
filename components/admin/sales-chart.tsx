@@ -50,7 +50,7 @@ function niceStep(raw: number) {
 function axisMoney(n: number) {
   if (n >= 100000) return `₹${+(n / 100000).toFixed(1)}L`;
   if (n >= 1000) return `₹${+(n / 1000).toFixed(1)}k`;
-  return `₹${n}`;
+  return `₹${+n.toFixed(2)}`;
 }
 
 function pctLabel(n: number) {

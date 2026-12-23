@@ -87,6 +87,11 @@ async function forward(request: Request, ctx: { params: Promise<{ site: string; 
     return fail(`${site.name}: firewall ne request rok di (403). Vercel me ${storeApiUrlName(siteId)} set kijiye.`, 502);
   }
 
+  // 402 = Vercel ne store ki website band (disable) ki hui hai, Master ki galti nahi
+  if (res.status === 402) {
+    return fail(`${site.name}: website Vercel ne band ki hui hai (402). Us store ke Vercel account me Usage / Billing check kijiye.`, 502);
+  }
+
   if (isList && res.ok) {
     const body = await res.json().catch(() => null);
     if (!Array.isArray(body?.orders)) return fail(`${site.name}: orders ka jawab samajh nahi aaya.`, 502);

@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { Toaster } from "sonner";
 import OrdersPanel from "@/components/admin/orders-panel";
 import OrdersViewToggle from "@/components/admin/orders-view-toggle";
+import StoreUptime from "@/components/admin/store-uptime";
 import { Loading, PageHeader } from "@/components/page-header";
 import { requireAdmin } from "@/lib/auth";
 import { adminSecret } from "@/lib/store-server";
@@ -20,6 +21,11 @@ async function OrdersContent() {
   return (
     <>
       <PageHeader title="Orders" subtitle="Sab stores ke orders ek jagah" action={<OrdersViewToggle />} />
+      {!error && (
+        <Suspense fallback={null}>
+          <StoreUptime supabase={supabase} sites={data ?? []} />
+        </Suspense>
+      )}
       {error ? (
         <p className="text-sm text-red-600">Load nahi hua: {error.message}</p>
       ) : (
