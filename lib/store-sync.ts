@@ -241,7 +241,15 @@ export async function syncProductToSite(
       await svc.from("sync_map").upsert({ product_id: productId, site_id: siteId, image_map: imageMap }, { onConflict: "product_id,site_id" });
     }
     if (failedImages.length) return saveFailure(`Photo store tak nahi pahunchi (${failedImages[0]}). Sync dobara dabaiye.`);
-    const images = keys.map((k) => (/^https?:\/\//i.test(k) ? k : imageMap[k])).filter(Boolean);
+    // Color variants ho to product ke page par sirf pehle color ki (aur jo kisi color me nahi) photo jaye,
+    // warna saare color ki photo ek saath dikhti hai. Baaki color ki photo unke variant ke saath jati hai.
+    const { data: colours, error: coloursError } = await svc.from("product_color_variants")
+      .select("images").eq("product_id", productId).order("sort_order");
+    if (coloursError) return saveFailure(`Color variants padh nahi paye: ${coloursError.message}`);
+    const first = new Set<string>(colours?.[0]?.images ?? []);
+    const others = new Set<string>((colours ?? []).slice(1).flatMap((c) => c.images as string[]));
+    const images = keys.filter((k) => first.has(k) || !others.has(k))
+      .map((k) => (/^https?:\/\//i.test(k) ? k : imageMap[k])).filter(Boolean);
 
     // Har store ka apna price/MRP; na ho (purana product) to Master wala
     const storePrice = Number(content.price ?? product.price);
