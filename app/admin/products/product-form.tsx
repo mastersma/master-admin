@@ -126,6 +126,7 @@ export function ProductForm({
     const key = await uploadBlob(blob);
     setPhotos((p) => [...p, { key, url: URL.createObjectURL(blob) }]);
     setData((d) => ({ ...d, images: [...d.images, key] }));
+    return key;
   }
 
   async function work(label: string, job: () => Promise<void>) {
@@ -165,6 +166,15 @@ export function ProductForm({
       const key = await uploadBlob(file);
       setVideo(URL.createObjectURL(file));
       set({ video_url: key });
+    });
+
+  // Color ke andar se upload: photo product me bhi judti hai aur isi color par tick bhi hoti hai
+  const addVariantPhotos = (variantKey: string, files: File[]) =>
+    work("Photo upload ho rahi hai...", async () => {
+      for (const file of files) {
+        const key = await addPhoto(file);
+        setData((d) => ({ ...d, variants: d.variants.map((v) => (v.key === variantKey ? { ...v, images: [...v.images, key] } : v)) }));
+      }
     });
 
   const addVariantVideo = (variantKey: string, file: File) =>
@@ -640,7 +650,12 @@ export function ProductForm({
                           );
                         })}
                       </div>
-                    ) : <p className={hint}>Pehle photos upload kijiye.</p>}
+                    ) : <p className={hint}>Abhi koi photo nahi hai.</p>}
+                    <label className="inline-flex h-10 w-fit cursor-pointer items-center gap-1.5 rounded-md border border-primary bg-background px-4 text-sm font-medium text-primary hover:bg-accent">
+                      <Plus className="h-4 w-4" /> Is color ki photo upload karein
+                      <input type="file" multiple accept="image/*" className="sr-only" disabled={!!busy}
+                        onChange={(e) => { const files = Array.from(e.target.files ?? []); if (files.length) addVariantPhotos(v.key, files); e.target.value = ""; }} />
+                    </label>
                   </div>
                   <div className="grid gap-1.5">
                     <p className="text-sm font-medium leading-none">Stock (size ke hisaab se)</p>
@@ -687,8 +702,11 @@ export function ProductForm({
                     {v.video && (
                       <video src={v.video.startsWith("videos/") ? `/api/video/${v.video.slice(7)}` : v.video} controls className="max-h-48 rounded-md" />
                     )}
-                    <input type="file" aria-label="Color video upload" accept="video/mp4,video/webm" className="block w-full text-sm" disabled={!!busy}
-                      onChange={(e) => { const file = e.target.files?.[0]; if (file) addVariantVideo(v.key, file); e.target.value = ""; }} />
+                    <label className="inline-flex h-10 w-fit cursor-pointer items-center gap-1.5 rounded-md border border-primary bg-background px-4 text-sm font-medium text-primary hover:bg-accent">
+                      <Plus className="h-4 w-4" /> {v.video ? "Video badlein" : "Video upload karein"}
+                      <input type="file" accept="video/mp4,video/webm" className="sr-only" disabled={!!busy}
+                        onChange={(e) => { const file = e.target.files?.[0]; if (file) addVariantVideo(v.key, file); e.target.value = ""; }} />
+                    </label>
                     {v.video && (
                       <button type="button" className="w-fit text-sm text-destructive" onClick={() => setVariant(v.key, { video: "" })}>Remove video</button>
                     )}
@@ -708,8 +726,11 @@ export function ProductForm({
       <div className="grid gap-2">
         <p className="text-sm font-medium leading-none">Product Video (optional)</p>
         {video && <video src={video} controls className="max-h-64 rounded-md" />}
-        <input type="file" aria-label="Video upload" accept="video/mp4,video/webm" className="block w-full text-sm" disabled={!!busy}
-          onChange={(e) => { const f = e.target.files?.[0]; if (f) addVideo(f); e.target.value = ""; }} />
+        <label className="inline-flex h-10 w-fit cursor-pointer items-center gap-1.5 rounded-md border border-primary bg-background px-4 text-sm font-medium text-primary hover:bg-accent">
+          <Plus className="h-4 w-4" /> {data.video_url ? "Video badlein" : "Video upload karein"}
+          <input type="file" accept="video/mp4,video/webm" className="sr-only" disabled={!!busy}
+            onChange={(e) => { const f = e.target.files?.[0]; if (f) addVideo(f); e.target.value = ""; }} />
+        </label>
         {data.video_url.startsWith("videos/") ? (
           <button type="button" className="w-fit text-sm text-destructive" onClick={() => { setVideo(""); set({ video_url: "" }); }}>
             Remove video
