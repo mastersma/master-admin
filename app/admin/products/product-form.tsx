@@ -8,7 +8,7 @@ import {
   HIGHLIGHT_HINTS, HIGHLIGHT_KEYS, SIZES, emptyContent, slugify,
   type ProductData, type Site, type SiteContent, type StoreCategory, type VariantData,
 } from "@/lib/product-types";
-import { COLOR_PRESETS } from "@/lib/color-presets";
+import ColourVariantModal from "@/components/admin/colour-variant-modal";
 import { createUpload, deleteProduct, saveProduct } from "./actions";
 
 type Photo = { key: string; url: string };
@@ -72,6 +72,7 @@ export function ProductForm({
   const [notes, setNotes] = useState("");
   const [link, setLink] = useState("");
   const [video, setVideo] = useState(videoPreview);
+  const [editing, setEditing] = useState("");
 
   const content = (id: string) => data.sites[id] ?? emptyContent;
   const set = (patch: Partial<ProductData>) => setData((d) => ({ ...d, ...patch }));
@@ -341,8 +342,6 @@ export function ProductForm({
   const newVariant = (): VariantData => ({ key: crypto.randomUUID(), color: "", color_hex: "", images: [], stock: {} });
   const setVariant = (key: string, patch: Partial<VariantData>) =>
     setData((d) => ({ ...d, variants: d.variants.map((v) => (v.key === key ? { ...v, ...patch } : v)) }));
-  const toggleVariantPhoto = (v: VariantData, imageKey: string) =>
-    setVariant(v.key, { images: v.images.includes(imageKey) ? v.images.filter((x) => x !== imageKey) : [...v.images, imageKey] });
   const variantStock = (v: VariantData) => sizes.reduce((sum, z) => sum + (Number(v.stock[z]) || 0), 0);
   const totalVariantStock = data.variants.reduce((sum, v) => sum + variantStock(v), 0);
   const toggleVariants = (on: boolean) =>
@@ -617,106 +616,25 @@ export function ProductForm({
           {data.use_variants && (
             <div className="grid gap-3">
               {data.variants.map((v, n) => (
-                <div key={v.key} className="grid gap-3 rounded-md border border-border/60 p-3">
-                  <div className="flex flex-wrap items-end gap-3">
-                    <Field label={`Color ${n + 1} *`} className="min-w-[10rem] flex-1">
-                      <input className="input" placeholder="e.g. Maroon" value={v.color}
-                        onChange={(e) => setVariant(v.key, { color: e.target.value })} />
-                    </Field>
-                    <Field label="Swatch (optional)">
-                      <input type="color" className="h-10 w-14 cursor-pointer rounded-md border border-border bg-background p-1"
-                        value={/^#[0-9a-f]{6}$/i.test(v.color_hex) ? v.color_hex : "#7a1f2b"}
-                        onChange={(e) => setVariant(v.key, { color_hex: e.target.value })} />
-                    </Field>
-                    <button type="button" title="Ye color hatao"
-                      onClick={() => setData((d) => ({ ...d, variants: d.variants.filter((x) => x.key !== v.key) }))}
-                      className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-border text-destructive hover:bg-accent">
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                  <div className="grid gap-1.5">
-                    <p className="text-sm font-medium leading-none">Is color ki photos (upar ki photos me se chuniye)</p>
-                    {data.images.length ? (
-                      <div className="flex flex-wrap gap-2">
-                        {data.images.map((key) => {
-                          const on = v.images.includes(key);
-                          return (
-                            <button key={key} type="button" aria-pressed={on} onClick={() => toggleVariantPhoto(v, key)}
-                              className={`relative overflow-hidden rounded-md border-2 ${on ? "border-primary" : "border-transparent opacity-60"}`}>
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img src={photos.find((p) => p.key === key)?.url} alt="" crossOrigin="anonymous" className="h-20 w-16 object-cover" />
-                              {on && <span className="absolute right-0.5 top-0.5 rounded bg-primary px-1 text-[10px] text-primary-foreground">✓</span>}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    ) : <p className={hint}>Abhi koi photo nahi hai.</p>}
-                    <label className="inline-flex h-10 w-fit cursor-pointer items-center gap-1.5 rounded-md border border-primary bg-background px-4 text-sm font-medium text-primary hover:bg-accent">
-                      <Plus className="h-4 w-4" /> Is color ki photo upload karein
-                      <input type="file" multiple accept="image/*" className="sr-only" disabled={!!busy}
-                        onChange={(e) => { const files = Array.from(e.target.files ?? []); if (files.length) addVariantPhotos(v.key, files); e.target.value = ""; }} />
-                    </label>
-                  </div>
-                  <div className="grid gap-1.5">
-                    <p className="text-sm font-medium leading-none">Stock (size ke hisaab se)</p>
-                    {sizes.length ? (
-                      <div className="flex flex-wrap gap-3">
-                        {sizes.map((size) => (
-                          <label key={size} className="grid gap-1 text-xs font-medium">
-                            {size}
-                            <input className="input w-24" inputMode="numeric" value={v.stock[size] ?? ""} placeholder="0"
-                              onChange={(e) => setVariant(v.key, { stock: { ...v.stock, [size]: e.target.value } })} />
-                          </label>
-                        ))}
-                      </div>
-                    ) : <p className={hint}>Pehle upar sizes chuniye.</p>}
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {COLOR_PRESETS.map((c) => (
-                      <button key={c.name} type="button" title={c.name} aria-label={c.name} style={{ backgroundColor: c.hex }}
-                        onClick={() => setVariant(v.key, { color: c.name, color_hex: c.hex.toLowerCase() })}
-                        className="h-6 w-6 rounded-full border border-border" />
-                    ))}
-                  </div>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <Field label="SKU (optional)">
-                      <input className="input" placeholder="auto" value={v.sku ?? ""} onChange={(e) => setVariant(v.key, { sku: e.target.value })} />
-                    </Field>
-                    <Field label="Alag price ₹ (teeno store par yahi)">
-                      <input className="input" inputMode="decimal" placeholder="khali = product ka price" value={v.price ?? ""}
-                        onChange={(e) => setVariant(v.key, { price: e.target.value })} />
-                    </Field>
-                  </div>
-                  <details className="grid gap-2">
-                    <summary className="cursor-pointer text-sm font-medium">SEO: meta title, description, style note</summary>
-                    <p className={hint}>Khali chhodna behtar hai: har store apna auto banata hai. Jo yahan likhenge wo teeno par same jayega.</p>
-                    <input className="input" aria-label="Meta title" placeholder="Meta title" value={v.meta_title ?? ""}
-                      onChange={(e) => setVariant(v.key, { meta_title: e.target.value })} />
-                    <textarea className="input min-h-16" aria-label="Meta description" placeholder="Meta description" value={v.meta_description ?? ""}
-                      onChange={(e) => setVariant(v.key, { meta_description: e.target.value })} />
-                    <textarea className="input min-h-16" aria-label="Style note" placeholder="Style note (product page par dikhta hai)" value={v.style_note ?? ""}
-                      onChange={(e) => setVariant(v.key, { style_note: e.target.value })} />
-                  </details>
-                  <div className="grid gap-1.5">
-                    <p className="text-sm font-medium leading-none">Is color ki video (optional)</p>
-                    {v.video && (
-                      <video src={v.video.startsWith("videos/") ? `/api/video/${v.video.slice(7)}` : v.video} controls className="max-h-48 rounded-md" />
-                    )}
-                    <label className="inline-flex h-10 w-fit cursor-pointer items-center gap-1.5 rounded-md border border-primary bg-background px-4 text-sm font-medium text-primary hover:bg-accent">
-                      <Plus className="h-4 w-4" /> {v.video ? "Video badlein" : "Video upload karein"}
-                      <input type="file" accept="video/mp4,video/webm" className="sr-only" disabled={!!busy}
-                        onChange={(e) => { const file = e.target.files?.[0]; if (file) addVariantVideo(v.key, file); e.target.value = ""; }} />
-                    </label>
-                    {v.video && (
-                      <button type="button" className="w-fit text-sm text-destructive" onClick={() => setVariant(v.key, { video: "" })}>Remove video</button>
-                    )}
-                  </div>
-                </div>
+                <button key={v.key} type="button" onClick={() => setEditing(v.key)}
+                  className="flex items-center gap-3 rounded-md border border-border/60 p-3 text-left text-sm hover:bg-accent">
+                  <span className="h-6 w-6 shrink-0 rounded-full border" style={{ backgroundColor: v.color_hex || "#ccc" }} />
+                  <span className="min-w-0 flex-1 font-medium">{v.color || `Color ${n + 1}`}</span>
+                  <span className="text-xs text-muted-foreground">{v.images.length} photo · {variantStock(v)} stock{v.video ? " · video" : ""}</span>
+                  <span className="text-xs font-medium text-primary">Edit</span>
+                </button>
               ))}
-              <button type="button" onClick={() => setData((d) => ({ ...d, variants: [...d.variants, newVariant()] }))}
+              <button type="button" onClick={() => { const v = newVariant(); setData((d) => ({ ...d, variants: [...d.variants, v] })); setEditing(v.key); }}
                 className="inline-flex h-9 w-fit items-center gap-1.5 rounded-md border border-input bg-background px-3 text-sm font-medium hover:bg-accent">
-                <Plus className="h-4 w-4" /> Add color
+                <Plus className="h-4 w-4" /> Add colour variant
               </button>
+              {data.variants.filter((v) => v.key === editing).map((v) => (
+                <ColourVariantModal key={v.key} variant={v} sizes={sizes} images={data.images} photos={photos} busy={busy}
+                  product={{ name: data.name, fabric: data.fabric, category: categories.find((c) => c.id === data.category_id)?.name ?? null, occasion: data.occasion, sku: data.sku }}
+                  onChange={(patch) => setVariant(v.key, patch)} onPhotos={(files) => addVariantPhotos(v.key, files)}
+                  onVideo={(file) => addVariantVideo(v.key, file)} onClose={() => setEditing("")}
+                  onRemove={() => { setData((d) => ({ ...d, variants: d.variants.filter((x) => x.key !== v.key) })); setEditing(""); }} />
+              ))}
             </div>
           )}
         </div>
