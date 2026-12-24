@@ -142,9 +142,9 @@ export default function ColourVariantModal({ variant: v, product, sizes, stores,
             </div>
           )}
           {images.some((key) => !v.images.includes(key)) && (
-            <>
-              <p className="text-xs text-muted-foreground">Product ki baaki photos (is color me jodne ke liye tap kijiye)</p>
-              <div className="flex flex-wrap gap-2">
+            <details>
+              <summary className="cursor-pointer text-xs text-muted-foreground">Product ki doosri photo is color me jodni hai? Yahan dabaiye</summary>
+              <div className="mt-2 flex flex-wrap gap-2">
                 {images.filter((key) => !v.images.includes(key)).map((key) => (
                   <button key={key} type="button" aria-label="Is color me photo jodein" className="overflow-hidden rounded-md border border-border opacity-60 hover:opacity-100"
                     onClick={() => onChange({ images: [...v.images, key] })}>
@@ -153,7 +153,7 @@ export default function ColourVariantModal({ variant: v, product, sizes, stores,
                   </button>
                 ))}
               </div>
-            </>
+            </details>
           )}
           <label className={outline}><Plus className="h-3.5 w-3.5" /> Photo upload karein
             <input type="file" multiple accept="image/*" className="sr-only" disabled={!!busy}
