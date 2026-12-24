@@ -458,7 +458,7 @@ export default function OrdersOverview({
       <ProfitSummary orders={orders as any} courierStatus={courierStatus} onOpen={onDetails} />
 
       {/* Supplier ko order karna baaki: pichhle 3 din ke bade card, purane chhoti list me */}
-      <SupplierPendingQueue orders={orders.filter((o) => getStep(o).key === 'supplier') as any} onSaved={onReload} />
+      <SupplierPendingQueue orders={orders.filter((o) => getStep(o).key === 'supplier') as any} onSaved={onReload} onOpen={onDetails} />
 
       {/* Supplier ko order ho gaya, ship baaki */}
       <SupplierQueue orders={orders as any} onOpen={onDetails} onSaved={onReload} courierStatus={courierStatus} />

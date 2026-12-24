@@ -1049,10 +1049,12 @@ function PayTag({ o }: { o: SupplierUiOrder }) {
 export function SupplierPendingQueue({
   orders,
   onSaved,
+  onOpen,
 }: {
   // Sirf wahi orders jinko supplier ko order dena baaki hai (overview getStep 'supplier' se chhaante hue)
   orders: SupplierUiOrder[];
   onSaved: () => void;
+  onOpen: (id: string) => void;
 }) {
   const aged = orders
     .map((o) => ({ o, age: o.created_at ? Math.max(daysBetween(new Date(o.created_at)), 0) : 0 }))
@@ -1110,7 +1112,10 @@ export function SupplierPendingQueue({
                         <span className="block text-base">{age}</span>din<br />pehle
                       </span>
                     </div>
-                    <div className="mt-3">
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <button type="button" onClick={() => onOpen(o.id)} className="inline-flex items-center rounded-full bg-primary px-3 py-1 text-[11px] font-semibold text-primary-foreground hover:opacity-90">
+                      Order dekhein
+                    </button>
                       <SupplierOrderControl order={o} onSaved={onSaved} />
                     </div>
                   </div>
@@ -1148,7 +1153,10 @@ export function SupplierPendingQueue({
                     <span className="font-semibold">{inr(Number(o.total_amount) || 0)}</span>
                     <span className="rounded-full bg-red-100 px-2 py-0.5 font-bold text-red-700">{age} din purana</span>
                   </div>
-                  <div className="col-span-2 min-w-0 sm:col-auto">
+                  <div className="col-span-2 flex min-w-0 flex-wrap items-center gap-2 sm:col-auto">
+                    <button type="button" onClick={() => onOpen(o.id)} className="inline-flex items-center rounded-full bg-primary px-3 py-1 text-[11px] font-semibold text-primary-foreground hover:opacity-90">
+                      Order dekhein
+                    </button>
                     <SupplierOrderControl order={o} onSaved={onSaved} />
                   </div>
                 </li>
