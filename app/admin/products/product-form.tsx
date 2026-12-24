@@ -629,7 +629,11 @@ export function ProductForm({
                 <Plus className="h-4 w-4" /> Add colour variant
               </button>
               {data.variants.filter((v) => v.key === editing).map((v) => (
-                <ColourVariantModal key={v.key} variant={v} sizes={sizes} images={data.images} photos={photos} busy={busy}
+                <ColourVariantModal key={v.key} variant={v} sizes={sizes} images={data.images}
+                  stores={sites.filter((st) => data.sites[st.id]?.enabled).map((st) => ({
+                    id: st.id, name: st.name, title: content(st.id).title || data.name,
+                    category: storeCats(st.id).find((c) => c.id === content(st.id).store_category_id)?.name ?? null,
+                  }))} photos={photos} busy={busy}
                   product={{ name: data.name, fabric: data.fabric, category: categories.find((c) => c.id === data.category_id)?.name ?? null, occasion: data.occasion, sku: data.sku }}
                   onChange={(patch) => setVariant(v.key, patch)} onPhotos={(files) => addVariantPhotos(v.key, files)}
                   onVideo={(file) => addVariantVideo(v.key, file)} onClose={() => setEditing("")}

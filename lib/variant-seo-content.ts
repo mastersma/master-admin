@@ -61,59 +61,6 @@ export interface VariantSeoOutput {
 // scanning the product name for a type word) before generating anything.
 type ProductGroup = 'saree' | 'kurti' | 'lehenga' | 'anarkali' | 'bridal';
 
-const KEYWORD_PHRASES: Record<ProductGroup, string[]> = {
-  saree: [
-    'handloom saree online',
-    'pure cotton handloom saree',
-    'silk saree for wedding',
-    'festive silk saree with zari border',
-    'sustainable handloom saree',
-    'banarasi silk saree online',
-    'silk-cotton blend saree',
-    'checked cotton saree for daily wear',
-    'organza saree online',
-    'linen saree for office wear',
-    'handwoven saree for festive season',
-    'cotton saree for daily wear',
-  ],
-  kurti: [
-    'cotton kurti for daily wear',
-    'rayon kurti with palazzo online',
-    'printed kurti set online',
-    'kurti palazzo set for office wear',
-    'ethnic kurti online india',
-    'straight kurti for casual wear',
-    'kurti with dupatta set',
-    'floral print kurti online',
-    'festive kurti set for women',
-    'cotton kurti set for daily wear',
-  ],
-  lehenga: [
-    'lehenga choli online',
-    'bridal lehenga set online',
-    'wedding lehenga for reception',
-    'party wear lehenga choli',
-    'designer lehenga online india',
-    'silk lehenga for wedding season',
-    'embroidered lehenga choli set',
-    'lehenga set for sangeet',
-  ],
-  anarkali: [
-    'anarkali suit online',
-    'anarkali gown for wedding',
-    'floor length anarkali suit',
-    'party wear anarkali set',
-    'embroidered anarkali suit online',
-    'festive anarkali gown',
-  ],
-  bridal: [
-    'bridal lehenga online',
-    'wedding collection lehenga',
-    'bridal silk saree online',
-    'reception outfit for bride',
-    'designer bridal wear online',
-  ],
-};
 
 const OCCASION_HOOKS = [
   'perfect for festive get-togethers',
@@ -203,33 +150,49 @@ function truncate(text: string, max: number): string {
   return text.slice(0, max - 1).trimEnd().replace(/[,.;:]$/, '') + '…';
 }
 
-export function generateVariantSeoContent(input: VariantSeoInput): VariantSeoOutput {
+// Har store ka alag template aur alag keyword/hook/tip, taaki teeno par ek jaisa text na jaye
+const STORE_ORDER = ['suti', 'misha', 'aruhi'];
+
+export function generateVariantSeoContent(input: VariantSeoInput, siteId: string): VariantSeoOutput {
+  const store = Math.max(0, STORE_ORDER.indexOf(siteId));
   const color = input.color.trim();
   const baseName = cleanProductName(input.productName || 'Handloom Saree');
   const fabric = (input.fabric || 'handloom').trim();
   const seed = seedFrom(`${baseName}|${color}`);
 
   const group = resolveProductGroup(input.category, baseName);
-  const keywords = KEYWORD_PHRASES[group];
+  // Keyword sirf asli fabric aur product se bante hain, taaki cotton ko "silk" ya bina zari wale ko "zari" na likha jaye
+  const nameText = `${input.category || ''} ${baseName}`.toLowerCase();
+  const noun = nameText.includes('lehenga') ? 'lehenga' : /kurt[ia]/.test(nameText) ? 'kurti' : nameText.includes('saree') ? 'saree' : 'ethnic wear';
+  const cloth = fabric.toLowerCase();
+  const keywords = [`${cloth} ${noun} online`, `${cloth} ${noun} for women`, `latest ${cloth} ${noun} design`];
   const tips = STYLING_TIPS[group];
 
-  const keyword = keywords[seed % keywords.length];
-  const hook = OCCASION_HOOKS[Math.floor(seed / keywords.length) % OCCASION_HOOKS.length];
-  const tip = tips[Math.floor(seed / (keywords.length * OCCASION_HOOKS.length)) % tips.length];
+  const keyword = keywords[(seed + store) % keywords.length];
+  const hook = OCCASION_HOOKS[(Math.floor(seed / keywords.length) + store) % OCCASION_HOOKS.length];
+  const tip = tips[(Math.floor(seed / (keywords.length * OCCASION_HOOKS.length)) + store) % tips.length];
 
   const keywordTitleCase = keyword.replace(/\b\w/g, (c) => c.toUpperCase());
 
   const metaTitle = truncate(
-    `${color} ${keywordTitleCase} – ${baseName} | AruhiHandlooms`,
+    [`${color} ${keywordTitleCase} – ${baseName}`, `${baseName} in ${color} | ${keywordTitleCase}`, `Buy ${baseName} – ${color} Shade`][store],
     100
   );
 
   const metaDescription = truncate(
-    `Shop the ${color} ${baseName.toLowerCase()} — ${hook}. Genuine ${fabric}, ${keyword}, doorstep delivery across India.`,
+    [
+      `Shop the ${color} ${baseName.toLowerCase()} — ${hook}. Genuine ${fabric}, ${keyword}, doorstep delivery across India.`,
+      `Looking for ${keyword}? This ${baseName.toLowerCase()} comes in ${color.toLowerCase()}, ${fabric} fabric, ${hook}. Order online in India.`,
+      `${color} ${fabric} pick: ${baseName}, ${hook}. See photos and price, and order this ${keyword} online.`,
+    ][store],
     160
   );
 
-  const styleNote = `This ${color.toLowerCase()} colourway is ${hook}. ${tip}`;
+  const styleNote = [
+    `This ${color.toLowerCase()} colourway is ${hook}. ${tip}`,
+    `${tip} In ${color.toLowerCase()}, the look is ${hook}.`,
+    `Why ${color.toLowerCase()}? It is ${hook}. Styling idea: ${tip}`,
+  ][store];
 
   return { metaTitle, metaDescription, styleNote };
 }

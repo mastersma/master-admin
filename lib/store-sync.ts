@@ -5,6 +5,7 @@ import { viewUrl } from "@/lib/r2";
 import { masterService } from "@/lib/supabase/service";
 import { slugify } from "@/lib/product-types";
 import { publicVideoUrl } from "@/lib/video-url";
+import { generateVariantSeoContent } from "@/lib/variant-seo-content";
 
 export type SyncStatus = "synced" | "removed" | "skipped" | "failed";
 export type SiteSyncResult = { siteId: string; siteName: string; status: SyncStatus; message?: string };
@@ -54,7 +55,7 @@ type VariantMap = Record<string, { id: string; sizes: Record<string, string> }>;
 // Naye products ke color variants store me banata/update karta hai. Har store ke apne slug.
 // Store ki variant id yaad rakhta hai (sync_map.variant_map), taaki dobara sync me duplicate na bane.
 async function syncVariants(
-  ctx: { base: string; secret: string; siteId: string; productId: string; storeProductId: string; sku: string | null; title: string; imageMap: Record<string, string> },
+  ctx: { base: string; secret: string; siteId: string; productId: string; storeProductId: string; sku: string | null; title: string; imageMap: Record<string, string>; fabric?: string | null; category?: string | null; occasion?: string[] },
   saved: VariantMap,
   onProgress: (map: VariantMap) => Promise<void>,
 ): Promise<{ map: VariantMap; error?: string }> {
@@ -75,13 +76,18 @@ async function syncVariants(
       // Sirf bhari hui cheezein bhejte hain: khali ho to store ka apna (auto SEO, base price) rehta hai
       const video = publicVideoUrl(v.video);
       const price = v.price_override == null ? null : Number(v.price_override);
+      // SEO har store ke apne title se, alag template me
+      const seo = generateVariantSeoContent(
+        { productName: ctx.title, fabric: ctx.fabric, category: ctx.category, occasion: ctx.occasion, color: v.color } as Parameters<typeof generateVariantSeoContent>[0],
+        ctx.siteId,
+      );
 
       if (!known) {
         const slug = slugify(`${ctx.title} ${v.color}`);
         const sku = v.sku || (ctx.sku ? `${ctx.sku}-${slugify(v.color).slice(0, 12).toUpperCase()}` : null);
         const made = await call("admin/variants", "POST", {
           productId: ctx.storeProductId, color: v.color, colorHex: v.color_hex, slug, images, sku, isDefault: i === 0,
-          video, priceOverride: price, metaTitle: v.meta_title, metaDescription: v.meta_description, styleNote: v.style_note,
+          video, priceOverride: price, metaTitle: seo.metaTitle, metaDescription: seo.metaDescription, styleNote: seo.styleNote,
         });
         if (!made.res.ok || !(made.json as { variant?: { id?: string } } | null)?.variant?.id) return fail(`${v.color} variant`, made);
         const variantId = String((made.json as { variant: { id: string } }).variant.id);
@@ -102,7 +108,7 @@ async function syncVariants(
         color: v.color, color_hex: v.color_hex, images,
         ...Object.fromEntries(Object.entries({
           video, price_override: price, sku: v.sku,
-          meta_title: v.meta_title, meta_description: v.meta_description, style_note: v.style_note,
+          meta_title: seo.metaTitle, meta_description: seo.metaDescription, style_note: seo.styleNote,
         }).filter(([, value]) => value != null && value !== "")),
       });
       if (!upd.res.ok) return fail(`${v.color} variant`, upd);
@@ -300,7 +306,7 @@ export async function syncProductToSite(
       const { data: vm } = await svc.from("sync_map").select("variant_map").eq("product_id", productId).eq("site_id", siteId).maybeSingle();
       const save = async (map: VariantMap) => { await svc.from("sync_map").update({ variant_map: map }).eq("product_id", productId).eq("site_id", siteId); };
       const synced = await syncVariants(
-        { base, secret, siteId, productId, storeProductId: newId, sku: product.sku ?? null, title: content.title, imageMap },
+        { base, secret, siteId, productId, storeProductId: newId, sku: product.sku ?? null, title: content.title, imageMap, fabric: product.fabric, category: categoryName, occasion: product.occasion ?? [] },
         (vm?.variant_map ?? {}) as VariantMap,
         save,
       );

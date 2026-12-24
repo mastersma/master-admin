@@ -11,6 +11,7 @@ type Props = {
   variant: VariantData;
   product: { name: string; fabric: string; category: string | null; occasion: string; sku: string };
   sizes: string[];
+  stores: { id: string; name: string; title: string; category: string | null }[];
   images: string[];
   photos: { key: string; url: string }[];
   busy: string;
@@ -24,7 +25,7 @@ type Props = {
 const label = "text-sm font-medium leading-none";
 const outline = "inline-flex h-8 w-fit cursor-pointer items-center gap-1.5 rounded-md border border-input bg-background px-3 text-xs font-medium hover:bg-accent disabled:opacity-50";
 
-export default function ColourVariantModal({ variant: v, product, sizes, images, photos, busy, onChange, onPhotos, onVideo, onRemove, onClose }: Props) {
+export default function ColourVariantModal({ variant: v, product, sizes, stores, images, photos, busy, onChange, onPhotos, onVideo, onRemove, onClose }: Props) {
   const [detecting, setDetecting] = useState(false);
   const [error, setError] = useState("");
 
@@ -45,16 +46,6 @@ export default function ColourVariantModal({ variant: v, product, sizes, images,
     } finally {
       setDetecting(false);
     }
-  }
-
-  function autoSeo() {
-    if (!v.color.trim()) return setError("Pehle color ka naam likhiye.");
-    setError("");
-    const out = generateVariantSeoContent({
-      productName: product.name, fabric: product.fabric, category: product.category,
-      occasion: product.occasion.split(",").map((x) => x.trim()).filter(Boolean), color: v.color,
-    } as Parameters<typeof generateVariantSeoContent>[0]);
-    onChange({ meta_title: out.metaTitle, meta_description: out.metaDescription, style_note: out.styleNote });
   }
 
   return (
@@ -117,14 +108,20 @@ export default function ColourVariantModal({ variant: v, product, sizes, images,
         </div>
 
         <div className="grid gap-2 rounded-md border border-dashed border-border p-3">
-          <div className="flex items-center justify-between gap-2">
-            <p className={label}>SEO: meta title, description, style note</p>
-            <button type="button" className={outline} onClick={autoSeo}><Sparkles className="h-3.5 w-3.5" /> Auto-generate</button>
-          </div>
-          <p className="text-xs text-muted-foreground">Khali chhodne par har store apna banata hai. Yahan ka text teeno store par same jayega.</p>
-          <input className="input" aria-label="Meta title" placeholder="Meta title" value={v.meta_title ?? ""} onChange={(e) => onChange({ meta_title: e.target.value })} />
-          <textarea className="input min-h-16" aria-label="Meta description" placeholder="Meta description" value={v.meta_description ?? ""} onChange={(e) => onChange({ meta_description: e.target.value })} />
-          <textarea className="input min-h-16" aria-label="Style note" placeholder="Style note (product page par dikhta hai)" value={v.style_note ?? ""} onChange={(e) => onChange({ style_note: e.target.value })} />
+          <p className={label}>SEO (har store ka alag, apne aap)</p>
+          {!v.color.trim() ? <p className="text-xs text-muted-foreground">Color chunte hi yahan teeno store ka text dikhega.</p> : stores.map((st) => {
+            const seo = generateVariantSeoContent({
+              productName: st.title, fabric: product.fabric, category: st.category ?? product.category,
+              occasion: product.occasion.split(",").map((x) => x.trim()).filter(Boolean), color: v.color,
+            } as Parameters<typeof generateVariantSeoContent>[0], st.id);
+            return (
+              <div key={st.id} className="grid gap-0.5 text-xs">
+                <p className="font-semibold">{st.name}</p>
+                <p className="text-primary">{seo.metaTitle}</p>
+                <p className="text-muted-foreground">{seo.metaDescription}</p>
+              </div>
+            );
+          })}
         </div>
 
         <div className="grid gap-2">
