@@ -364,7 +364,7 @@ export function ProductForm({
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); run("Save ho raha hai...", () => saveProduct(data), true); }}
-      className="card mx-auto grid w-full max-w-xl gap-4 p-4 sm:p-6">
+      className="card mx-auto grid w-full max-w-5xl gap-4 p-4 sm:p-6">
       <h2 className="font-serif text-xl font-semibold text-primary">{data.id ? "Edit Product" : "Add New Product"}</h2>
       <p className={hint}>
         {data.id ? "Update the details of this product." : "Fill in the details to add a new product to the catalog."}
@@ -500,7 +500,7 @@ export function ProductForm({
       </div>
 
       <Field label="Description *">
-        <textarea rows={3} className="input" placeholder="Describe the product..." value={data.description}
+        <textarea rows={8} className="input" placeholder="Describe the product..." value={data.description}
           onChange={(e) => set({ description: e.target.value })} />
       </Field>
 
