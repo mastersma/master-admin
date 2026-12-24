@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { HIGHLIGHT_KEYS } from "@/lib/product-types";
 import { askNvidia, replyJson } from "@/lib/nvidia";
 
-export const maxDuration = 60;
+export const maxDuration = 180;
 
 
 const fail = (error: string, status = 400) => Response.json({ error }, { status });
@@ -41,8 +41,8 @@ Leave a highlight empty only if it cannot apply to this garment. For a saree, le
     ],
     maxTokens: 2500,
     temperature: 0.4,
-    totalMs: 55_000,
-    hedgeMs: 12_000,
+    totalMs: 170_000,
+    hedgeMs: 10_000,
     read: (json) => {
       const listing = replyJson(json);
       return listing?.title && listing?.description ? listing : undefined;

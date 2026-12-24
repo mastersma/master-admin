@@ -1,4 +1,4 @@
-import { askNvidia, replyJson } from "@/lib/nvidia";
+import { askNvidia, replyJson, TEXT_MODELS } from "@/lib/nvidia";
 import { createClient } from "@/lib/supabase/server";
 
 export const maxDuration = 60;
@@ -38,6 +38,7 @@ Reply with JSON only, like {"id": "<one id from the list>"}.`;
   const answer = await askNvidia({
     key,
     content: prompt,
+    models: TEXT_MODELS,
     maxTokens: 300,
     temperature: 0,
     totalMs: 50_000,

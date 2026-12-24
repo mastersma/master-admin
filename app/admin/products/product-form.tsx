@@ -274,7 +274,7 @@ export function ProductForm({
       const image = await toDataUrl(await shrink(original, 768, "image/jpeg", 0.75));
       const used = sites.filter((s) => !targets.includes(s)).map((s) => content(s.id).title).filter(Boolean);
       for (const [i, target] of targets.entries()) {
-        setBusy(`AI ${target.name} ke liye likh raha hai (${i + 1}/${targets.length}, 1 minute tak lag sakta hai)...`);
+        setBusy(`AI ${target.name} ke liye likh raha hai (${i + 1}/${targets.length}, 2-3 minute tak lag sakte hain)...`);
         used.push(await generate(target, image, used, !only && i === 0));
       }
     });

@@ -2,11 +2,12 @@ import { NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/auth';
 import { viewUrl } from '@/lib/r2';
 import { COLOR_PRESETS } from '@/lib/color-presets';
-import { fetchImageAsDataUri, makeDeadline, runNvidiaVision } from '@/lib/nvidia-vision';
+import { fetchImageAsDataUri } from '@/lib/nvidia-vision';
+import { askNvidia, replyJson } from '@/lib/nvidia';
 
 // Same free-tier NVIDIA NIM vision model already used by /api/admin/generate-listing
 // (see that route for why the 11B model + 60s duration are used on Hobby plan).
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 interface DetectedColor {
   color: string;
@@ -57,28 +58,30 @@ export async function POST(req: Request) {
   }
 
   try {
-    const deadline = makeDeadline(55_000);
     const imageDataUri = await fetchImageAsDataUri(imageUrl).catch(() => null);
     if (!imageDataUri) {
       return NextResponse.json({ error: 'Could not read that image. Try a different photo.' }, { status: 400 });
     }
 
-    const result = await runNvidiaVision<DetectedColor>({
-      apiKey,
-      prompt: buildPrompt(existingColors),
-      imageDataUri,
+    const answer = await askNvidia<DetectedColor>({
+      key: apiKey,
+      content: [
+        { type: 'text', text: buildPrompt(existingColors) },
+        { type: 'image_url', image_url: { url: imageDataUri } },
+      ],
       maxTokens: 400,
       temperature: 0.2,
-      deadline,
-      accept: (p) => !!p && typeof p.color === 'string' && p.color.trim() !== '',
+      totalMs: 90_000,
+      hedgeMs: 8_000,
+      read: (json) => {
+        const p = replyJson(json);
+        return typeof p?.color === 'string' && p.color.trim() ? (p as DetectedColor) : undefined;
+      },
     });
-    if (!result.ok) {
-      return NextResponse.json(
-        { error: result.message, details: result.tried },
-        { status: result.kind === 'rate_limited' ? 429 : 502 }
-      );
+    if (!('data' in answer)) {
+      return NextResponse.json({ error: `AI could not detect the colour. ${answer.error}` }, { status: answer.status });
     }
-    const parsed = result.data;
+    const parsed = answer.data;
 
     // Guard against a malformed/missing hex from the model — fall back to a
     // neutral grey so the colour-swatch input never breaks, the admin can
@@ -88,14 +91,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ color: parsed.color.trim(), colorHex: hex });
   } catch (err) {
     console.error('[detect-variant-color] error:', err);
-    const timedOut = err instanceof Error && err.name === 'AbortError';
-    return NextResponse.json(
-      {
-        error: timedOut
-          ? 'AI is taking too long to respond (free tier can be slow). Please try again in a minute.'
-          : 'Could not detect the colour right now. Please try again.',
-      },
-      { status: timedOut ? 504 : 500 }
-    );
+    return NextResponse.json({ error: 'Could not detect the colour right now. Please try again.' }, { status: 500 });
   }
 }

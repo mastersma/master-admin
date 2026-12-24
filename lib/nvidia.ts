@@ -1,14 +1,24 @@
-// NVIDIA purane model band karta rehta hai. Naya model Vercel me NVIDIA_VISION_MODEL me daal do,
-// wo sabse pehle try hoga. Baaki list fallback hai.
-export const MODELS = [
+// NVIDIA purane model band karta rehta hai. Chalu list: https://integrate.api.nvidia.com/v1/models
+// Naya model Vercel me NVIDIA_VISION_MODEL me daal do, wo sabse pehle try hoga.
+// Photo dekhne wale models
+const VISION_MODELS = [
   "nvidia/nemotron-3.5-super-vl-120b-a12b",
-  "nvidia/nemotron-3.5-bolt-e4b",
+  "qwen/qwen4-35b-a3b",
   "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
-  "google/gemma-3-12b-it",
+  "moonshotai/kimi-k3.1-pro",
+  "stepfun-ai/step-5-preview",
+];
+
+// Sirf text wale kaam (category chunna) ke liye
+export const TEXT_MODELS = [
+  "nvidia/nemotron-3.5-lightning-30b-a3b",
+  "z-ai/glm-5.3-flash",
+  "qwen/qwen4-35b-a3b",
+  "nvidia/nemotron-3.5-super-vl-120b-a12b",
 ];
 
 export function nvidiaModels() {
-  return [process.env.NVIDIA_VISION_MODEL?.trim(), ...MODELS].filter(Boolean) as string[];
+  return [process.env.NVIDIA_VISION_MODEL?.trim(), ...VISION_MODELS].filter(Boolean) as string[];
 }
 
 type Ask<T> = {
@@ -16,7 +26,8 @@ type Ask<T> = {
   content: unknown;
   maxTokens: number;
   temperature: number;
-  totalMs: number; // Vercel ke 60s ke andar rehna hai
+  totalMs: number; // route ke maxDuration se kam rakhiye
+  models?: string[];
   hedgeMs: number; // itni der me jawab na aaye to agla model bhi saath me chalao
   read: (json: Record<string, unknown>) => T | undefined; // kaam ka jawab na ho to undefined
 };
@@ -25,8 +36,8 @@ export type Answer<T> = { data: T } | { error: string; status: number };
 
 // Slow model ko roke bina agla model shuru karte hain, jo pehle sahi jawab de wahi lete hain.
 // Isse ek 503 ya atka hua model baaki fallback ka time nahi kha sakta.
-export function askNvidia<T>({ key, content, maxTokens, temperature, totalMs, hedgeMs, read }: Ask<T>): Promise<Answer<T>> {
-  const models = [...new Set(nvidiaModels())];
+export function askNvidia<T>({ key, content, maxTokens, temperature, totalMs, hedgeMs, read, models: list }: Ask<T>): Promise<Answer<T>> {
+  const models = [...new Set(list ?? nvidiaModels())];
   const stop = new AbortController();
   const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(totalMs)]);
   const tried: string[] = [];
@@ -70,9 +81,10 @@ export function askNvidia<T>({ key, content, maxTokens, temperature, totalMs, he
           body: JSON.stringify({
             model,
             temperature,
-            max_tokens: maxTokens,
+            // Kimi hamesha pehle sochta hai, use zyada jagah chahiye
+            max_tokens: model.includes("kimi") ? Math.max(maxTokens, 8_000) : maxTokens,
             // Nemotron pehle lambi "soch" likhta hai jisme jawab adhoora reh jata hai, use band karo
-            ...(model.includes("nemotron") && { chat_template_kwargs: { enable_thinking: false } }),
+            ...(/nemotron|qwen/.test(model) && { chat_template_kwargs: { enable_thinking: false } }),
             messages: [{ role: "user", content }],
           }),
           signal,
