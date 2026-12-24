@@ -8,6 +8,7 @@ import {
   HIGHLIGHT_HINTS, HIGHLIGHT_KEYS, SIZES, emptyContent, slugify,
   type ProductData, type Site, type SiteContent, type StoreCategory, type VariantData,
 } from "@/lib/product-types";
+import { COLOR_PRESETS } from "@/lib/color-presets";
 import { createUpload, deleteProduct, saveProduct } from "./actions";
 
 type Photo = { key: string; url: string };
@@ -164,6 +165,12 @@ export function ProductForm({
       const key = await uploadBlob(file);
       setVideo(URL.createObjectURL(file));
       set({ video_url: key });
+    });
+
+  const addVariantVideo = (variantKey: string, file: File) =>
+    work("Video upload ho rahi hai...", async () => {
+      if (file.size > 50 * 1024 * 1024) throw new Error("Video 50 MB se chhoti rakhiye.");
+      setVariant(variantKey, { video: await uploadBlob(file) });
     });
 
   function removePhoto(key: string) {
@@ -648,6 +655,43 @@ export function ProductForm({
                         ))}
                       </div>
                     ) : <p className={hint}>Pehle upar sizes chuniye.</p>}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {COLOR_PRESETS.map((c) => (
+                      <button key={c.name} type="button" title={c.name} aria-label={c.name} style={{ backgroundColor: c.hex }}
+                        onClick={() => setVariant(v.key, { color: c.name, color_hex: c.hex.toLowerCase() })}
+                        className="h-6 w-6 rounded-full border border-border" />
+                    ))}
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label="SKU (optional)">
+                      <input className="input" placeholder="auto" value={v.sku ?? ""} onChange={(e) => setVariant(v.key, { sku: e.target.value })} />
+                    </Field>
+                    <Field label="Alag price ₹ (teeno store par yahi)">
+                      <input className="input" inputMode="decimal" placeholder="khali = product ka price" value={v.price ?? ""}
+                        onChange={(e) => setVariant(v.key, { price: e.target.value })} />
+                    </Field>
+                  </div>
+                  <details className="grid gap-2">
+                    <summary className="cursor-pointer text-sm font-medium">SEO: meta title, description, style note</summary>
+                    <p className={hint}>Khali chhodna behtar hai: har store apna auto banata hai. Jo yahan likhenge wo teeno par same jayega.</p>
+                    <input className="input" aria-label="Meta title" placeholder="Meta title" value={v.meta_title ?? ""}
+                      onChange={(e) => setVariant(v.key, { meta_title: e.target.value })} />
+                    <textarea className="input min-h-16" aria-label="Meta description" placeholder="Meta description" value={v.meta_description ?? ""}
+                      onChange={(e) => setVariant(v.key, { meta_description: e.target.value })} />
+                    <textarea className="input min-h-16" aria-label="Style note" placeholder="Style note (product page par dikhta hai)" value={v.style_note ?? ""}
+                      onChange={(e) => setVariant(v.key, { style_note: e.target.value })} />
+                  </details>
+                  <div className="grid gap-1.5">
+                    <p className="text-sm font-medium leading-none">Is color ki video (optional)</p>
+                    {v.video && (
+                      <video src={v.video.startsWith("videos/") ? `/api/video/${v.video.slice(7)}` : v.video} controls className="max-h-48 rounded-md" />
+                    )}
+                    <input type="file" aria-label="Color video upload" accept="video/mp4,video/webm" className="block w-full text-sm" disabled={!!busy}
+                      onChange={(e) => { const file = e.target.files?.[0]; if (file) addVariantVideo(v.key, file); e.target.value = ""; }} />
+                    {v.video && (
+                      <button type="button" className="w-fit text-sm text-destructive" onClick={() => setVariant(v.key, { video: "" })}>Remove video</button>
+                    )}
                   </div>
                 </div>
               ))}

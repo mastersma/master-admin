@@ -4,6 +4,7 @@ import { adminCookie, adminSecret, adminSecretName, fetchStore, storeApiUrlName,
 import { viewUrl } from "@/lib/r2";
 import { masterService } from "@/lib/supabase/service";
 import { slugify } from "@/lib/product-types";
+import { publicVideoUrl } from "@/lib/video-url";
 
 export type SyncStatus = "synced" | "removed" | "skipped" | "failed";
 export type SiteSyncResult = { siteId: string; siteName: string; status: SyncStatus; message?: string };
@@ -58,7 +59,7 @@ async function syncVariants(
   onProgress: (map: VariantMap) => Promise<void>,
 ): Promise<{ map: VariantMap; error?: string }> {
   const svc = masterService();
-  const { data: vrows } = await svc.from("product_color_variants").select("id, color, color_hex, images").eq("product_id", ctx.productId).order("sort_order");
+  const { data: vrows } = await svc.from("product_color_variants").select("*").eq("product_id", ctx.productId).order("sort_order");
   if (!vrows?.length) return { map: saved };
   const { data: srows } = await svc.from("product_color_variant_sizes").select("variant_id, size, stock_quantity").in("variant_id", vrows.map((v) => v.id));
 
@@ -71,12 +72,16 @@ async function syncVariants(
       const images = (v.images as string[]).map((k) => (/^https?:\/\//i.test(k) ? k : ctx.imageMap[k])).filter(Boolean);
       const sizes = (srows ?? []).filter((z) => z.variant_id === v.id);
       const known = map[v.id];
+      // Sirf bhari hui cheezein bhejte hain: khali ho to store ka apna (auto SEO, base price) rehta hai
+      const video = publicVideoUrl(v.video);
+      const price = v.price_override == null ? null : Number(v.price_override);
 
       if (!known) {
         const slug = slugify(`${ctx.title} ${v.color}`);
-        const sku = ctx.sku ? `${ctx.sku}-${slugify(v.color).slice(0, 12).toUpperCase()}` : null;
+        const sku = v.sku || (ctx.sku ? `${ctx.sku}-${slugify(v.color).slice(0, 12).toUpperCase()}` : null);
         const made = await call("admin/variants", "POST", {
           productId: ctx.storeProductId, color: v.color, colorHex: v.color_hex, slug, images, sku, isDefault: i === 0,
+          video, priceOverride: price, metaTitle: v.meta_title, metaDescription: v.meta_description, styleNote: v.style_note,
         });
         if (!made.res.ok || !(made.json as { variant?: { id?: string } } | null)?.variant?.id) return fail(`${v.color} variant`, made);
         const variantId = String((made.json as { variant: { id: string } }).variant.id);
@@ -93,7 +98,13 @@ async function syncVariants(
       }
 
       // Pehle se store me hai: photo/color update (slug nahi badalte, URL wahi rahe)
-      const upd = await call(`admin/variants/${known.id}`, "PATCH", { color: v.color, color_hex: v.color_hex, images });
+      const upd = await call(`admin/variants/${known.id}`, "PATCH", {
+        color: v.color, color_hex: v.color_hex, images,
+        ...Object.fromEntries(Object.entries({
+          video, price_override: price, sku: v.sku,
+          meta_title: v.meta_title, meta_description: v.meta_description, style_note: v.style_note,
+        }).filter(([, value]) => value != null && value !== "")),
+      });
       if (!upd.res.ok) return fail(`${v.color} variant`, upd);
       for (const z of sizes) {
         const sizeId = known.sizes[z.size];
@@ -256,8 +267,9 @@ export async function syncProductToSite(
       featured: !!product.featured,
       in_stock: product.in_stock,
     };
-    // Master ke private video (videos/...) ka link expire ho jata hai, isliye wo store me nahi jata
-    if (typeof product.video_url === "string" && product.video_url.startsWith("https://")) payload.video_url = product.video_url;
+    // Upload hui video Master ke /api/video link se jati hai (wo link expire nahi hota)
+    const productVideo = publicVideoUrl(product.video_url);
+    if (productVideo) payload.video_url = productVideo;
 
     let reply: StoreReply | null = null;
     let newId = storeId;

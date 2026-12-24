@@ -30,6 +30,12 @@ export type VariantData = {
   color_hex: string;
   images: string[]; // product ki photos me se is color ki (R2 keys)
   stock: Record<string, string>; // size -> stock
+  video?: string; // videos/... (upload) ya https link
+  price?: string; // khali = product wala price
+  sku?: string;
+  meta_title?: string;
+  meta_description?: string;
+  style_note?: string;
 };
 
 export type StoreCategory = { site_id: string; id: string; name: string; slug: string };

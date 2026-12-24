@@ -50,6 +50,12 @@ export async function saveProduct(data: ProductData): Promise<{ error?: string; 
         color: v.color.trim(),
         color_hex: v.color_hex.trim() || null,
         images: v.images,
+        video: v.video?.trim() || null,
+        price_override: v.price?.trim() ? Number(v.price) : null,
+        sku: v.sku?.trim() || null,
+        meta_title: v.meta_title?.trim() || null,
+        meta_description: v.meta_description?.trim() || null,
+        style_note: v.style_note?.trim() || null,
         sizes: sizeList.map((size) => ({ size, stock_quantity: Number(v.stock[size]?.trim() || 0) })),
       }))
     : [];
@@ -61,6 +67,8 @@ export async function saveProduct(data: ProductData): Promise<{ error?: string; 
       if (!v.color) return { error: "Har variant ka color likhiye." };
       if (seen.has(v.color.toLowerCase())) return { error: `Color "${v.color}" do baar hai.` };
       seen.add(v.color.toLowerCase());
+      if (v.price_override !== null && !(v.price_override > 0)) return { error: `${v.color}: price sahi likhiye.` };
+      if (v.video && !v.video.startsWith("videos/") && !v.video.startsWith("https://")) return { error: `${v.color}: video link https:// se shuru hona chahiye.` };
       if (!v.images.length) return { error: `${v.color}: is color ki kam se kam ek photo chuniye.` };
       if (v.images.some((k) => !data.images.includes(k))) return { error: `${v.color}: photo product ki photos me nahi hai.` };
       if (v.sizes.some((z) => !Number.isInteger(z.stock_quantity) || z.stock_quantity < 0)) {
@@ -223,7 +231,9 @@ export async function saveProduct(data: ProductData): Promise<{ error?: string; 
     const svc = masterService();
     const keep: string[] = [];
     for (const [i, v] of variants.entries()) {
-      const values = { product_id: id, color: v.color, color_hex: v.color_hex, images: v.images, sort_order: i };
+      const values = { product_id: id, color: v.color, color_hex: v.color_hex, images: v.images, sort_order: i,
+        video: v.video, price_override: v.price_override, sku: v.sku,
+        meta_title: v.meta_title, meta_description: v.meta_description, style_note: v.style_note };
       let variantId = v.id;
       if (variantId) {
         const { data: upd, error } = await svc.from("product_color_variants").update(values).eq("id", variantId).eq("product_id", id).select("id");

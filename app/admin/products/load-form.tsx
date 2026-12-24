@@ -64,7 +64,7 @@ export async function LoadForm({ id }: { id?: string }) {
     }
     // Color variants (sirf naye products me hote hain, purane products me khali)
     const svc = masterService();
-    const vrows = await svc.from("product_color_variants").select("id, color, color_hex, images, sort_order")
+    const vrows = await svc.from("product_color_variants").select("*")
       .eq("product_id", id).order("sort_order");
     if (vrows.error) return <p className="text-sm text-red-600">Variants load nahi hue: {vrows.error.message}</p>;
     if (vrows.data?.length) {
@@ -74,6 +74,8 @@ export async function LoadForm({ id }: { id?: string }) {
       initial.use_variants = true;
       initial.variants = vrows.data.map((v) => ({
         key: v.id, id: v.id, color: v.color, color_hex: v.color_hex ?? "", images: v.images ?? [],
+        video: v.video ?? "", price: v.price_override == null ? "" : String(v.price_override), sku: v.sku ?? "",
+        meta_title: v.meta_title ?? "", meta_description: v.meta_description ?? "", style_note: v.style_note ?? "",
         stock: Object.fromEntries((vsizes.data ?? []).filter((z) => z.variant_id === v.id).map((z) => [z.size, String(z.stock_quantity)])),
       }));
     }
