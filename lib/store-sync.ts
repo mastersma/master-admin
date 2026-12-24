@@ -312,6 +312,9 @@ export async function syncProductToSite(
       );
       await save(synced.map);
       if (synced.error) return saveFailure(`Product store me gaya par ${synced.error}. Save dobara dabaiye.`);
+      // Store product page ko cache karta hai aur variant API cache saaf nahi karti,
+      // isliye variants ke baad product ko dobara chhoote hain taaki color buttons turant dikhen
+      await storeCall(base, secret, `admin/products/${newId}`, "PATCH", { stock_quantity: product.stock_quantity, in_stock: product.in_stock }, 20_000).catch(() => null);
     }
     return result("synced");
   } catch (e) {
