@@ -364,7 +364,8 @@ export function ProductForm({
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); run("Save ho raha hai...", () => saveProduct(data), true); }}
-      className="card grid gap-4 p-4 sm:p-6">
+      className="card mx-auto grid w-full max-w-xl gap-4 p-4 sm:p-6">
+      <h2 className="font-serif text-xl font-semibold text-primary">{data.id ? "Edit Product" : "Add New Product"}</h2>
       <p className={hint}>
         {data.id ? "Update the details of this product." : "Fill in the details to add a new product to the catalog."}
       </p>
@@ -569,7 +570,7 @@ export function ProductForm({
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex cursor-pointer items-center gap-2 rounded-md border border-dashed border-border bg-muted/40 px-4 py-2 text-sm hover:border-primary/50">
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-            <span>{busy ? "Please wait…" : "Upload photos"}</span>
+            <span>{busy ? "Please wait…" : "Upload to Storage"}</span>
             <input type="file" accept="image/*" multiple className="hidden" disabled={!!busy}
               onChange={(e) => { if (e.target.files?.length) addPhotos(Array.from(e.target.files)); e.target.value = ""; }} />
           </label>
@@ -648,11 +649,12 @@ export function ProductForm({
       <div className="grid gap-2">
         <p className="text-sm font-medium leading-none">Product Video (optional)</p>
         {video && <video src={video} controls className="max-h-64 rounded-md" />}
-        <label className="inline-flex h-10 w-fit cursor-pointer items-center gap-1.5 rounded-md border border-primary bg-background px-4 text-sm font-medium text-primary hover:bg-accent">
-          <Plus className="h-4 w-4" /> {data.video_url ? "Video badlein" : "Video upload karein"}
+        <label className="flex w-fit cursor-pointer items-center gap-2 rounded-md border border-dashed border-border bg-muted/40 px-4 py-2 text-sm font-medium hover:border-primary/50">
+          <Upload className="h-4 w-4" /> {data.video_url ? "Video badlein" : "Upload Video to Storage"}
           <input type="file" accept="video/mp4,video/webm" className="sr-only" disabled={!!busy}
             onChange={(e) => { const f = e.target.files?.[0]; if (f) addVideo(f); e.target.value = ""; }} />
         </label>
+        <p className={hint}>Short fabric/drape video. Product page par photos se pehle pehli slide me dikhti hai.</p>
         {data.video_url.startsWith("videos/") ? (
           <button type="button" className="w-fit text-sm text-destructive" onClick={() => { setVideo(""); set({ video_url: "" }); }}>
             Remove video
