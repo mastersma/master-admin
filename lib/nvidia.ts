@@ -1,11 +1,10 @@
 // NVIDIA purane model band karta rehta hai. Naya model Vercel me NVIDIA_VISION_MODEL me daal do,
 // wo sabse pehle try hoga. Baaki list fallback hai.
-const MODELS = [
+export const MODELS = [
   "nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "nvidia/nemotron-3.5-bolt-e4b",
   "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
-  "meta/muse-glimmer-30b",
-  "google/diffusiongemma-26b-a4b-it",
-  "meta/llama-3.2-11b-vision-instruct",
+  "google/gemma-3-12b-it",
 ];
 
 export function nvidiaModels() {
@@ -65,7 +64,7 @@ export function askNvidia<T>({ key, content, maxTokens, temperature, totalMs, he
 
     async function attempt(model: string) {
       try {
-        const res = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
+        const send = () => fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
           method: "POST",
           headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -78,6 +77,12 @@ export function askNvidia<T>({ key, content, maxTokens, temperature, totalMs, he
           }),
           signal,
         });
+        let res = await send();
+        // 503 matlab model thodi der ke liye busy hai, ek baar aur try karo
+        if (res.status === 503) {
+          await new Promise((r) => setTimeout(r, 3_000));
+          res = await send();
+        }
         if (res.status === 401 || res.status === 403) {
           return finish({ error: `NVIDIA key reject hui (${res.status}). Nayi key banakar Vercel me NVIDIA_API_KEY badliye.`, status: 502 });
         }

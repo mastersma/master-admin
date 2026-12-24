@@ -13,16 +13,10 @@
 //     could run past 60s. Everything here shares ONE deadline instead.
 //  3. Big photos make the vision call slow, so the photo is shrunk first.
 
+import { MODELS } from './nvidia';
+
 const NIM_ENDPOINT = 'https://integrate.api.nvidia.com/v1/chat/completions';
 
-const DEFAULT_MODELS = [
-  'nvidia/nemotron-3.5-super-vl-120b-a12b',
-  'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
-  'meta/muse-glimmer-30b',
-  'google/diffusiongemma-26b-a4b-it',
-  // Old model kept as the very last fallback in case it still works.
-  'meta/llama-3.2-11b-vision-instruct',
-];
 
 /** Time budget: stay safely inside Vercel's 60s maxDuration. */
 export function makeDeadline(totalMs = 55_000) {
@@ -93,7 +87,7 @@ export async function runNvidiaVision<T = any>(opts: {
   deadline: number; // from makeDeadline()
   accept: (parsed: any) => boolean;
 }): Promise<VisionResult<T>> {
-  const models = [process.env.NVIDIA_VISION_MODEL?.trim(), ...DEFAULT_MODELS].filter(
+  const models = [process.env.NVIDIA_VISION_MODEL?.trim(), ...MODELS].filter(
     (m, i, all): m is string => !!m && all.indexOf(m) === i
   );
   const tried: string[] = [];
