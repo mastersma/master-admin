@@ -21,6 +21,9 @@ export function nvidiaModels() {
   return [process.env.NVIDIA_VISION_MODEL?.trim(), ...VISION_MODELS].filter(Boolean) as string[];
 }
 
+// GEMINI_API_KEY set ho to Google ke free aur tez models sabse pehle, NVIDIA backup
+const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
+
 type Ask<T> = {
   key: string;
   content: unknown;
@@ -37,7 +40,8 @@ export type Answer<T> = { data: T } | { error: string; status: number };
 // Slow model ko roke bina agla model shuru karte hain, jo pehle sahi jawab de wahi lete hain.
 // Isse ek 503 ya atka hua model baaki fallback ka time nahi kha sakta.
 export function askNvidia<T>({ key, content, maxTokens, temperature, totalMs, hedgeMs, read, models: list }: Ask<T>): Promise<Answer<T>> {
-  const models = [...new Set(list ?? nvidiaModels())];
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  const models = [...new Set([...(geminiKey ? GEMINI_MODELS : []), ...(list ?? nvidiaModels())])];
   const stop = new AbortController();
   const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(totalMs)]);
   const tried: string[] = [];
@@ -74,10 +78,14 @@ export function askNvidia<T>({ key, content, maxTokens, temperature, totalMs, he
     };
 
     async function attempt(model: string) {
+      const gemini = model.startsWith("gemini-");
+      const url = gemini
+        ? "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+        : "https://integrate.api.nvidia.com/v1/chat/completions";
       try {
-        const send = () => fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
+        const send = () => fetch(url, {
           method: "POST",
-          headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+          headers: { Authorization: `Bearer ${gemini ? geminiKey : key}`, "Content-Type": "application/json" },
           body: JSON.stringify({
             model,
             temperature,
@@ -95,7 +103,7 @@ export function askNvidia<T>({ key, content, maxTokens, temperature, totalMs, he
           await new Promise((r) => setTimeout(r, 3_000));
           res = await send();
         }
-        if (res.status === 401 || res.status === 403) {
+        if (!gemini && (res.status === 401 || res.status === 403)) {
           return finish({ error: `NVIDIA key reject hui (${res.status}). Nayi key banakar Vercel me NVIDIA_API_KEY badliye.`, status: 502 });
         }
         if (!res.ok) {
