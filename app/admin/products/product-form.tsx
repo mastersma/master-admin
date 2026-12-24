@@ -8,6 +8,7 @@ import {
   HIGHLIGHT_HINTS, HIGHLIGHT_KEYS, SIZES, emptyContent, slugify,
   type ProductData, type Site, type SiteContent, type StoreCategory, type VariantData,
 } from "@/lib/product-types";
+import { findPresetByName } from "@/lib/color-presets";
 import ColourVariantModal from "@/components/admin/colour-variant-modal";
 import { createUpload, deleteProduct, saveProduct } from "./actions";
 
@@ -343,7 +344,20 @@ export function ProductForm({
   const variantStock = (v: VariantData) => sizes.reduce((sum, z) => sum + (Number(v.stock[z]) || 0), 0);
   const totalVariantStock = data.variants.reduce((sum, v) => sum + variantStock(v), 0);
   const toggleVariants = (on: boolean) =>
-    setData((d) => ({ ...d, use_variants: on, variants: on && !d.variants.length ? [newVariant()] : d.variants }));
+    setData((d) => {
+      if (!on || d.variants.length) return { ...d, use_variants: on };
+      // Pehle se bhara hua product hi pehla color ban jata hai: uski photo, color naam aur stock ke saath
+      const color = d.colors.split(",")[0].trim();
+      const sizeList = d.sizes.split(",").map((x) => x.trim()).filter(Boolean);
+      const first: VariantData = {
+        ...newVariant(),
+        color,
+        color_hex: findPresetByName(color)?.hex.toLowerCase() ?? "",
+        images: [...d.images],
+        stock: sizeList.length === 1 ? { [sizeList[0]]: d.stock_quantity } : {},
+      };
+      return { ...d, use_variants: on, variants: [first] };
+    });
 
   const status = (
     <div role="status" className="space-y-2">
