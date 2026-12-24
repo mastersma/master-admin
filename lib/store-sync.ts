@@ -233,6 +233,8 @@ export async function syncProductToSite(
       name: content.title,
       slug: content.slug,
       description: content.description,
+      meta_title: content.meta_title || null,
+      meta_description: content.meta_description || null,
       price: storePrice,
       mrp: storeMrp >= storePrice ? storeMrp : storePrice,
       category_name: categoryName,
