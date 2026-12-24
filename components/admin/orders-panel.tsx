@@ -391,12 +391,14 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
           const res = await fetch(`/api/store/${store.id}/admin/orders`, { cache: 'no-store' });
           const body = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(body.error || `${store.name}: orders load nahi hue (${res.status})`);
+          if (!Array.isArray(body.orders)) throw new Error('orders ka jawab adhoora ya galat aaya. Page refresh kijiye.');
           for (const o of body.orders as Order[]) rememberOrder(o.id, store);
           byStore.current[store.id] = body.orders as Order[];
           ORDERS_CACHE = { ...byStore.current };
           setOrders(sortNewest(Object.values(byStore.current).flat()));
         } catch (err) {
-          failed.push(err instanceof Error ? err.message : `${store.name}: orders load nahi hue`);
+          const msg = err instanceof Error ? err.message : 'orders load nahi hue';
+          failed.push(msg.startsWith(`${store.name}:`) ? msg : `${store.name}: ${msg}`);
         }
       })
     );
