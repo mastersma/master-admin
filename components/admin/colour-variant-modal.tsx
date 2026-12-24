@@ -126,18 +126,35 @@ export default function ColourVariantModal({ variant: v, product, sizes, stores,
 
         <div className="grid gap-2">
           <p className={label}>Images *</p>
-          <div className="flex flex-wrap gap-2">
-            {images.map((key) => {
-              const on = v.images.includes(key);
-              return (
-                <button key={key} type="button" aria-pressed={on} className={`overflow-hidden rounded-md border-2 ${on ? "border-primary" : "border-transparent opacity-50"}`}
-                  onClick={() => onChange({ images: on ? v.images.filter((x) => x !== key) : [...v.images, key] })}>
+          {v.images.length > 0 && (
+            <div className="flex flex-wrap gap-3">
+              {v.images.map((key) => (
+                <div key={key} className="relative">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={photos.find((p) => p.key === key)?.url} alt="" className="h-20 w-16 object-cover" />
-                </button>
-              );
-            })}
-          </div>
+                  <img src={photos.find((p) => p.key === key)?.url} alt="" className="h-24 w-20 rounded-md border border-border object-cover" />
+                  <button type="button" aria-label="Is color se photo hatayein" disabled={!!busy}
+                    onClick={() => onChange({ images: v.images.filter((x) => x !== key) })}
+                    className="absolute -right-2 -top-2 rounded-full border border-border bg-background p-1 text-destructive shadow-sm">
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          {images.some((key) => !v.images.includes(key)) && (
+            <>
+              <p className="text-xs text-muted-foreground">Product ki baaki photos (is color me jodne ke liye tap kijiye)</p>
+              <div className="flex flex-wrap gap-2">
+                {images.filter((key) => !v.images.includes(key)).map((key) => (
+                  <button key={key} type="button" aria-label="Is color me photo jodein" className="overflow-hidden rounded-md border border-border opacity-60 hover:opacity-100"
+                    onClick={() => onChange({ images: [...v.images, key] })}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={photos.find((p) => p.key === key)?.url} alt="" className="h-16 w-14 object-cover" />
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
           <label className={outline}><Plus className="h-3.5 w-3.5" /> Photo upload karein
             <input type="file" multiple accept="image/*" className="sr-only" disabled={!!busy}
               onChange={(e) => { const files = Array.from(e.target.files ?? []); if (files.length) onPhotos(files); e.target.value = ""; }} />

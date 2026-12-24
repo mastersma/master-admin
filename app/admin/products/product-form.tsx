@@ -337,8 +337,6 @@ export function ProductForm({
   const toggleSize = (size: string) =>
     set({ sizes: (sizes.includes(size) ? sizes.filter((x) => x !== size) : [...sizes, size]).join(", ") });
 
-  // Color variants: naye product me hi (ya jis product me pehle se hain)
-  const canUseVariants = !initial.id || initial.variants.length > 0;
   const newVariant = (): VariantData => ({ key: crypto.randomUUID(), color: "", color_hex: "", images: [], stock: {} });
   const setVariant = (key: string, patch: Partial<VariantData>) =>
     setData((d) => ({ ...d, variants: d.variants.map((v) => (v.key === key ? { ...v, ...patch } : v)) }));
@@ -603,7 +601,6 @@ export function ProductForm({
       </div>
 
       {/* Color variants */}
-      {canUseVariants && (
         <div className={panel}>
           <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
             <input type="checkbox" className="h-4 w-4 accent-[hsl(345_60%_28%)]" checked={data.use_variants}
@@ -612,7 +609,7 @@ export function ProductForm({
           </label>
           <p className={hint}>
             Har color ka alag page, apni photos aur har size ka stock. Pehle upar photos upload kijiye aur sizes chuniye.
-            Ye sirf is naye product ke liye hai, purane products par koi asar nahi.
+            Purane product me bhi color jod sakte hain: color jodkar Save dabaiye.
           </p>
           {data.use_variants && (
             <div className="grid gap-3">
@@ -621,6 +618,12 @@ export function ProductForm({
                   className="flex items-center gap-3 rounded-md border border-border/60 p-3 text-left text-sm hover:bg-accent">
                   <span className="h-6 w-6 shrink-0 rounded-full border" style={{ backgroundColor: v.color_hex || "#ccc" }} />
                   <span className="min-w-0 flex-1 font-medium">{v.color || `Color ${n + 1}`}</span>
+                  <span className="flex flex-wrap justify-end gap-1">
+                    {v.images.map((key) => (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img key={key} src={photos.find((p) => p.key === key)?.url} alt="" className="h-12 w-10 rounded border border-border object-cover" />
+                    ))}
+                  </span>
                   <span className="text-xs text-muted-foreground">{v.images.length} photo · {variantStock(v)} stock{v.video ? " · video" : ""}</span>
                   <span className="text-xs font-medium text-primary">Edit</span>
                 </button>
@@ -643,7 +646,6 @@ export function ProductForm({
             </div>
           )}
         </div>
-      )}
 
       {/* Video */}
       <div className="grid gap-2">
