@@ -223,6 +223,9 @@ export async function syncProductToSite(
     }
 
     // Photos: Master ki private R2 photo store ko signed link se import karwate hain.
+    const { data: colours, error: coloursError } = await svc.from("product_color_variants")
+      .select("color, images").eq("product_id", productId).order("sort_order");
+    if (coloursError) return saveFailure(`Color variants padh nahi paye: ${coloursError.message}`);
     // Ek baar import hui photo yaad rahti hai (image_map), dobara upload nahi hoti.
     const imageMap: Record<string, string> = { ...((mapRow?.image_map as Record<string, string>) ?? {}) };
     const keys: string[] = Array.isArray(product.images) ? product.images : [];
@@ -230,7 +233,12 @@ export async function syncProductToSite(
     const failedImages: string[] = [];
     await mapConcurrent(todo, 3, async (key) => {
       try {
-        const reply = await storeCall(base, secret, "admin/import-image", "POST", { url: await viewUrl(key), folder: "products" }, 40_000);
+        const reply = await storeCall(base, secret, "admin/import-image", "POST", {
+          url: await viewUrl(key),
+          folder: "products",
+          // Image SEO: file ka naam is store ke title aur photo ke color se
+          name: slugify(`${content.title} ${colours?.find((c) => (c.images as string[]).includes(key))?.color ?? ""}`),
+        }, 40_000);
         if (reply.res.ok && reply.json?.url) imageMap[key] = String(reply.json.url);
         else failedImages.push(explain(siteId, reply));
       } catch {
@@ -243,9 +251,6 @@ export async function syncProductToSite(
     if (failedImages.length) return saveFailure(`Photo store tak nahi pahunchi (${failedImages[0]}). Sync dobara dabaiye.`);
     // Color variants ho to product ke page par sirf pehle color ki (aur jo kisi color me nahi) photo jaye,
     // warna saare color ki photo ek saath dikhti hai. Baaki color ki photo unke variant ke saath jati hai.
-    const { data: colours, error: coloursError } = await svc.from("product_color_variants")
-      .select("images").eq("product_id", productId).order("sort_order");
-    if (coloursError) return saveFailure(`Color variants padh nahi paye: ${coloursError.message}`);
     const first = new Set<string>(colours?.[0]?.images ?? []);
     const others = new Set<string>((colours ?? []).slice(1).flatMap((c) => c.images as string[]));
     const images = keys.filter((k) => first.has(k) || !others.has(k))

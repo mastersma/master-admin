@@ -225,7 +225,8 @@ export function ProductForm({
     const picked = storeCats(site.id).find((c) => c.name.toLowerCase() === text(out.category).toLowerCase());
     setSite(site.id, {
       title,
-      slug: slugify(title),
+      // Save ho chuke product ka URL AI dobara likhne par bhi wahi rahe (Google me index ho sakta hai)
+      slug: (initial.id && content(site.id).slug) || slugify(title),
       description: text(out.description),
       meta_title: text(out.meta_title),
       meta_description: text(out.meta_description),
