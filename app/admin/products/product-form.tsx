@@ -130,7 +130,9 @@ export function ProductForm({
   async function uploadBlob(blob: Blob) {
     const target = await createUpload(blob.type);
     if (!target.url || !target.key) throw new Error(target.error);
-    const res = await fetch(target.url, { method: "PUT", headers: { "Content-Type": blob.type }, body: blob });
+    const res = await fetch(target.url, { method: "PUT", headers: { "Content-Type": blob.type }, body: blob }).catch(() => {
+      throw new Error("File storage (R2) tak upload nahi pahuncha. R2 bucket ki CORS setting aur internet check kijiye.");
+    });
     if (!res.ok) throw new Error(`Upload fail hua (${res.status}).`);
     return target.key;
   }
@@ -284,7 +286,14 @@ export function ProductForm({
       if (!first) throw new Error("Pehle photo upload kijiye.");
       const targets = only ? [only] : sites.filter((s) => content(s.id).enabled);
       if (!targets.length) throw new Error("Pehle store tick kijiye.");
-      const original = await (await fetch(first.url, { cache: "no-store" })).blob();
+      const original = await fetch(first.url, { cache: "no-store" })
+        .then((r) => {
+          if (!r.ok) throw new Error();
+          return r.blob();
+        })
+        .catch(() => {
+          throw new Error("Saved photo storage (R2) se load nahi hui. R2 bucket ki CORS setting check kijiye.");
+        });
       const image = await toDataUrl(await shrink(original, 768, "image/jpeg", 0.75));
       const used = sites.filter((s) => !targets.includes(s)).map((s) => content(s.id).title).filter(Boolean);
       for (const [i, target] of targets.entries()) {
