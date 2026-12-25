@@ -3,6 +3,7 @@
 // Photo dekhne wale models
 const VISION_MODELS = [
   "nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "minimaxai/minimax-m3.1-flash",
   "qwen/qwen4-35b-a3b",
   "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
   "moonshotai/kimi-k3.1-pro",

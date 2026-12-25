@@ -80,9 +80,21 @@ export function ProductForm({
   const storeCats = (siteId: string) => storeCategories.filter((c) => c.site_id === siteId);
 
   // AI se is store ki category chuno (title/description dekh kar)
+  // Internet ya server ka connection toote to do baar aur koshish karo
+  async function fetchAgain(url: string, init: RequestInit) {
+    for (let tries = 1; ; tries++) {
+      try {
+        return await fetch(url, init);
+      } catch {
+        if (tries === 3) throw new Error("Server se connection toot gaya. Internet check karke dobara dabaiye.");
+        await new Promise((r) => setTimeout(r, 3_000));
+      }
+    }
+  }
+
   async function pickCategory(siteId: string) {
     const c = content(siteId);
-    const res = await fetch("/api/pick-category", {
+    const res = await fetchAgain("/api/pick-category", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -200,7 +212,7 @@ export function ProductForm({
 
   // Ek store ke liye AI. fillDetails true ho to common fields bhi bharo.
   async function generate(site: Site, image: string, avoid: string[], fillDetails: boolean) {
-    const res = await fetch("/api/generate-listing", {
+    const res = await fetchAgain("/api/generate-listing", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
