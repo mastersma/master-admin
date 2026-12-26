@@ -1,4 +1,4 @@
-import { syncProductToSite } from "@/lib/store-sync";
+import { syncProductToSite, syncTrace } from "@/lib/store-sync";
 import { createClient } from "@/lib/supabase/server";
 
 // Photo import + color variants 60 second me pure nahi hote (504 aata tha)
@@ -34,7 +34,24 @@ export async function POST(request: Request) {
       send(" ");
       beat = setInterval(() => send(" "), 10_000);
       try {
-        send(JSON.stringify(await syncProductToSite(productId, siteId, { stockOnly: body?.mode === "stock" })));
+        const trace: NonNullable<ReturnType<typeof syncTrace.getStore>> = { calls: [] };
+        const work = syncTrace.run(trace, () => syncProductToSite(productId, siteId, { stockOnly: body?.mode === "stock" }));
+        // Vercel 300 second par bina jawab ke band kar deta hai. Usse pehle khud bata dete hain.
+        let limit: ReturnType<typeof setTimeout> | undefined;
+        const tooLong = new Promise<{ status: string; message: string }>((resolve) => {
+          limit = setTimeout(() => {
+            const totals: Record<string, { n: number; sec: number }> = {};
+            for (const c of trace.calls) {
+              const t = (totals[c.what] ??= { n: 0, sec: 0 });
+              t.n += 1;
+              t.sec += (c.ms ?? Date.now() - c.start) / 1000;
+            }
+            const report = Object.entries(totals).map(([what, t]) => `${what} x${t.n} = ${Math.round(t.sec)}s`).join(", ");
+            resolve({ status: "failed", message: `time khatam. ${report || "store ko koi call nahi gayi (Master database atka)"}` });
+          }, 270_000);
+        });
+        send(JSON.stringify(await Promise.race([work, tooLong])));
+        clearTimeout(limit);
       } catch (e) {
         send(JSON.stringify({ status: "failed", message: `sync ruk gaya: ${(e as Error).message}` }));
       } finally {

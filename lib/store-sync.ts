@@ -1,5 +1,6 @@
 // Sirf server par. Master ka product store ke admin API se store me bhejta hai
 // (store khud apna products table, slug cache, revalidate sab sambhalta hai).
+import { AsyncLocalStorage } from "async_hooks";
 import { createHash } from "crypto";
 import { adminCookie, adminSecret, adminSecretName, fetchStore, storeApiUrlName, storeBaseUrl } from "@/lib/store-server";
 import { viewUrl } from "@/lib/r2";
@@ -15,16 +16,29 @@ type StoreCategory = { id: string | number; name: string; slug: string; descript
 type StoreJson = { error?: string; url?: string; product?: { id?: string | number }; categories?: StoreCategory[] } | null;
 type StoreReply = { res: Response; json: StoreJson };
 
+// Har store call ka time note hota hai, taaki atakne par pata chale kahan atka
+export const syncTrace = new AsyncLocalStorage<{ calls: { what: string; start: number; ms?: number }[] }>();
+
 async function storeCall(base: string, secret: string, path: string, method: string, body: unknown, timeoutMs: number): Promise<StoreReply> {
-  const res = await fetchStore(`${base}/api/${path}`, {
-    method,
-    headers: { Cookie: adminCookie(secret), "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    cache: "no-store",
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  const json = await res.json().catch(() => null);
-  return { res, json };
+  // id hata kar chhota naam: "POST admin/import-image"
+  const call: { what: string; start: number; ms?: number } = { what: `${method} ${path.replace(/\/[0-9a-f-]{8,}/i, "")}`, start: Date.now() };
+  syncTrace.getStore()?.calls.push(call);
+  let status: number | string = "error";
+  try {
+    const res = await fetchStore(`${base}/api/${path}`, {
+      method,
+      headers: { Cookie: adminCookie(secret), "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      cache: "no-store",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    status = res.status;
+    const json = await res.json().catch(() => null);
+    return { res, json };
+  } finally {
+    call.ms = Date.now() - call.start;
+    console.log(`sync ${new URL(base).host} ${call.what} ${status} ${call.ms}ms`);
+  }
 }
 
 // Store ke jawab ko saaf Hinglish error me badalta hai
@@ -103,6 +117,7 @@ async function syncVariants(
         map[v.id] = { id: variantId, sizes: {} };
         await onProgress(map);
         for (const z of sizes) {
+          if (Date.now() > ctx.deadline) return { map, partial: true };
           const sz = await call("admin/variant-sizes", "POST", { variantId, size: z.size, stockQuantity: z.stock_quantity });
           const sizeId = (sz.json as { size?: { id?: string } } | null)?.size?.id;
           if (!sz.res.ok || !sizeId) return fail(`${v.color} ${z.size} stock`, sz);
@@ -124,6 +139,7 @@ async function syncVariants(
       });
       if (!upd.res.ok) return fail(`${v.color} variant`, upd);
       for (const z of sizes) {
+        if (Date.now() > ctx.deadline) return { map, partial: true };
         const sizeId = known.sizes[z.size];
         if (sizeId) {
           const r = await call(`admin/variant-sizes/${sizeId}`, "PATCH", { stock_quantity: z.stock_quantity });
