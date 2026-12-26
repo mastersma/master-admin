@@ -54,13 +54,17 @@ export function ProductList({
     const failures: string[] = [];
     for (const siteId of targets) {
       try {
-        const res = await fetch("/api/sync-product", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ productId: r.id, siteId, mode }),
-        });
-        const out = await res.json().catch(() => ({ status: "failed", message: `server ne jawab nahi diya (${res.status})` }));
-        if (out.status === "failed") failures.push(`${siteName.get(siteId) ?? siteId}: ${out.message}`);
+        // Bada product kai hisso me jata hai: "partial" aaye to wahin se dobara
+        let out: { status: string; message?: string } = { status: "partial" };
+        for (let part = 1; part <= 6 && out.status === "partial"; part++) {
+          const res = await fetch("/api/sync-product", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ productId: r.id, siteId, mode }),
+          });
+          out = await res.json().catch(() => ({ status: "failed", message: `server ne jawab nahi diya (${res.status})` }));
+        }
+        if (out.status === "failed" || out.status === "partial") failures.push(`${siteName.get(siteId) ?? siteId}: ${out.message}`);
       } catch {
         failures.push(`${siteName.get(siteId) ?? siteId}: internet ya server error`);
       }

@@ -1,5 +1,6 @@
 // Sirf server par. Master ka product store ke admin API se store me bhejta hai
 // (store khud apna products table, slug cache, revalidate sab sambhalta hai).
+import { createHash } from "crypto";
 import { adminCookie, adminSecret, adminSecretName, fetchStore, storeApiUrlName, storeBaseUrl } from "@/lib/store-server";
 import { viewUrl } from "@/lib/r2";
 import { masterService } from "@/lib/supabase/service";
@@ -7,7 +8,7 @@ import { slugify } from "@/lib/product-types";
 import { publicVideoUrl } from "@/lib/video-url";
 import { generateVariantSeoContent } from "@/lib/variant-seo-content";
 
-export type SyncStatus = "synced" | "removed" | "skipped" | "failed";
+export type SyncStatus = "synced" | "removed" | "skipped" | "failed" | "partial";
 export type SiteSyncResult = { siteId: string; siteName: string; status: SyncStatus; message?: string };
 
 type StoreCategory = { id: string | number; name: string; slug: string; description?: string | null };
@@ -50,15 +51,16 @@ async function mapConcurrent<T, R>(items: T[], limit: number, fn: (item: T) => P
   return out;
 }
 
-type VariantMap = Record<string, { id: string; sizes: Record<string, string> }>;
+// hash = pichhli baar store ko kya bheja tha. Wahi ho to dobara nahi bhejte.
+type VariantMap = Record<string, { id: string; sizes: Record<string, string>; hash?: string }>;
 
 // Naye products ke color variants store me banata/update karta hai. Har store ke apne slug.
 // Store ki variant id yaad rakhta hai (sync_map.variant_map), taaki dobara sync me duplicate na bane.
 async function syncVariants(
-  ctx: { base: string; secret: string; siteId: string; productId: string; storeProductId: string; sku: string | null; title: string; imageMap: Record<string, string>; fabric?: string | null; category?: string | null; occasion?: string[] },
+  ctx: { base: string; secret: string; siteId: string; productId: string; storeProductId: string; sku: string | null; title: string; imageMap: Record<string, string>; fabric?: string | null; category?: string | null; occasion?: string[]; deadline: number },
   saved: VariantMap,
   onProgress: (map: VariantMap) => Promise<void>,
-): Promise<{ map: VariantMap; error?: string }> {
+): Promise<{ map: VariantMap; error?: string; partial?: boolean }> {
   const svc = masterService();
   const { data: vrows } = await svc.from("product_color_variants").select("*").eq("product_id", ctx.productId).order("sort_order");
   if (!vrows?.length) return { map: saved };
@@ -82,6 +84,13 @@ async function syncVariants(
         ctx.siteId,
       );
 
+      const hash = createHash("sha1").update(JSON.stringify([
+        ctx.storeProductId, v.color, v.color_hex, images, video, price, v.sku, seo,
+        sizes.map((z) => `${z.size}:${z.stock_quantity}`).sort(),
+      ])).digest("hex");
+      if (known?.hash === hash) continue;
+      if (Date.now() > ctx.deadline) return { map, partial: true };
+
       if (!known) {
         const slug = slugify(`${ctx.title} ${v.color}`);
         const sku = v.sku || (ctx.sku ? `${ctx.sku}-${slugify(v.color).slice(0, 12).toUpperCase()}` : null);
@@ -100,6 +109,8 @@ async function syncVariants(
           map[v.id].sizes[z.size] = String(sizeId);
           await onProgress(map);
         }
+        map[v.id].hash = hash;
+        await onProgress(map);
         continue;
       }
 
@@ -130,6 +141,7 @@ async function syncVariants(
           delete known.sizes[size];
         }
       }
+      known.hash = hash;
       await onProgress(map);
     }
     // Master me hata diye gaye colors store se bhi hatao
@@ -151,6 +163,9 @@ export async function syncProductToSite(
   siteId: string,
   opts: { stockOnly?: boolean } = {}
 ): Promise<SiteSyncResult> {
+  // Function 300 second par band ho jata hai. Isse pehle ruk kar "partial" bhejte hain,
+  // browser dobara bulata hai aur kaam wahin se aage chalta hai.
+  const deadline = Date.now() + 180_000;
   const svc = masterService();
   const { data: site } = await svc.from("sites").select("id, name, domain").eq("id", siteId).maybeSingle();
   if (!site) return { siteId, siteName: siteId, status: "failed", message: "Store Master me nahi mila." };
@@ -194,6 +209,12 @@ export async function syncProductToSite(
   ]);
   if (!product) return result("failed", "Product Master me nahi mila.");
 
+  const savePartial = async () => {
+    const message = "Sync adhoora hai. Sync dobara dabaiye.";
+    await svc.from("sync_map").upsert({ product_id: productId, site_id: siteId, last_error: message }, { onConflict: "product_id,site_id" });
+    return result("partial", message);
+  };
+
   try {
     // Sirf stock badla hai: chhota update, photo ka kaam nahi
     if (opts.stockOnly) {
@@ -231,7 +252,9 @@ export async function syncProductToSite(
     const keys: string[] = Array.isArray(product.images) ? product.images : [];
     const todo = keys.filter((k) => !/^https?:\/\//i.test(k) && !imageMap[k]);
     const failedImages: string[] = [];
+    let imagesLeft = false;
     await mapConcurrent(todo, 3, async (key) => {
+      if (Date.now() > deadline) { imagesLeft = true; return; }
       try {
         const reply = await storeCall(base, secret, "admin/import-image", "POST", {
           url: await viewUrl(key),
@@ -252,6 +275,7 @@ export async function syncProductToSite(
       await svc.from("sync_map").upsert({ product_id: productId, site_id: siteId, image_map: imageMap }, { onConflict: "product_id,site_id" });
     }
     if (failedImages.length) return saveFailure(`Photo store tak nahi pahunchi (${failedImages[0]}). Sync dobara dabaiye.`);
+    if (imagesLeft) return savePartial();
     // Color variants ho to product ke page par sirf pehle color ki (aur jo kisi color me nahi) photo jaye,
     // warna saare color ki photo ek saath dikhti hai. Baaki color ki photo unke variant ke saath jati hai.
     const first = new Set<string>(colours?.[0]?.images ?? []);
@@ -322,12 +346,14 @@ export async function syncProductToSite(
       const { data: vm } = await svc.from("sync_map").select("variant_map").eq("product_id", productId).eq("site_id", siteId).maybeSingle();
       const save = async (map: VariantMap) => { await svc.from("sync_map").update({ variant_map: map }).eq("product_id", productId).eq("site_id", siteId); };
       const synced = await syncVariants(
-        { base, secret, siteId, productId, storeProductId: newId, sku: product.sku ?? null, title: content.title, imageMap, fabric: product.fabric, category: categoryName, occasion: product.occasion ?? [] },
-        (vm?.variant_map ?? {}) as VariantMap,
+        { base, secret, siteId, productId, storeProductId: newId, sku: product.sku ?? null, title: content.title, imageMap, deadline, fabric: product.fabric, category: categoryName, occasion: product.occasion ?? [] },
+        // Store me product naya bana ho to purani variant id kaam ki nahi
+        (storeId && newId !== storeId ? {} : vm?.variant_map ?? {}) as VariantMap,
         save,
       );
       await save(synced.map);
       if (synced.error) return saveFailure(`Product store me gaya par ${synced.error}. Save dobara dabaiye.`);
+      if (synced.partial) return savePartial();
       // Store product page ko cache karta hai aur variant API cache saaf nahi karti,
       // isliye variants ke baad product ko dobara chhoote hain taaki color buttons turant dikhen
       await storeCall(base, secret, `admin/products/${newId}`, "PATCH", { stock_quantity: product.stock_quantity, in_stock: product.in_stock }, 20_000).catch(() => null);

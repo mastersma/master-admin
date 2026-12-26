@@ -308,13 +308,18 @@ export function ProductForm({
     for (const [i, s] of sites.entries()) {
       setBusy(`${s.name} me bhej raha hai (${i + 1}/${sites.length}, photo ho to kuch der lagti hai)...`);
       try {
-        const res = await fetch("/api/sync-product", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ productId, siteId: s.id }),
-        });
-        const out = await res.json().catch(() => ({ status: "failed", message: `server ne jawab nahi diya (${res.status}), time out ho sakta hai.` }));
-        if (out.status === "failed") failures.push(`${s.name}: ${out.message}`);
+        // Bada product kai hisso me jata hai: "partial" aaye to wahin se dobara
+        let out: { status: string; message?: string } = { status: "partial" };
+        for (let part = 1; part <= 6 && out.status === "partial"; part++) {
+          if (part > 1) setBusy(`${s.name} me bhej raha hai, hissa ${part}...`);
+          const res = await fetch("/api/sync-product", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ productId, siteId: s.id }),
+          });
+          out = await res.json().catch(() => ({ status: "failed", message: `server ne jawab nahi diya (${res.status}), time out ho sakta hai.` }));
+        }
+        if (out.status === "failed" || out.status === "partial") failures.push(`${s.name}: ${out.message}`);
       } catch {
         failures.push(`${s.name}: internet ya server error.`);
       }
