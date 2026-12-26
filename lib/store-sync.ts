@@ -239,8 +239,11 @@ export async function syncProductToSite(
           // Image SEO: file ka naam is store ke title aur photo ke color se
           name: slugify(`${content.title} ${colours?.find((c) => (c.images as string[]).includes(key))?.color ?? ""}`),
         }, 40_000);
-        if (reply.res.ok && reply.json?.url) imageMap[key] = String(reply.json.url);
-        else failedImages.push(explain(siteId, reply));
+        if (reply.res.ok && reply.json?.url) {
+          imageMap[key] = String(reply.json.url);
+          // Har photo ke turant baad yaad rakho: beech me time out ho to agli baar dobara upload na ho
+          await svc.from("sync_map").upsert({ product_id: productId, site_id: siteId, image_map: imageMap }, { onConflict: "product_id,site_id" });
+        } else failedImages.push(explain(siteId, reply));
       } catch {
         failedImages.push("photo import me time out.");
       }

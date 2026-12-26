@@ -1,13 +1,14 @@
 import { syncProductToSite } from "@/lib/store-sync";
 import { createClient } from "@/lib/supabase/server";
 
-export const maxDuration = 60;
+// Photo import + color variants 60 second me pure nahi hote (504 aata tha)
+export const maxDuration = 300;
 
 const ID = /^[0-9a-fA-F-]{8,64}$/;
 const fail = (message: string, status: number) => Response.json({ status: "failed", message }, { status });
 
 // Ek request = ek store. Form/list har store ke liye alag request bhejta hai,
-// taaki har ek 60 second ke andar pura ho.
+// taaki har ek apni time limit ke andar pura ho.
 export async function POST(request: Request) {
   const origin = request.headers.get("origin");
   if (origin && new URL(origin).host !== (request.headers.get("host") ?? new URL(request.url).host)) {
