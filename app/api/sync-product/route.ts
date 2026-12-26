@@ -23,6 +23,26 @@ export async function POST(request: Request) {
   const siteId = String(body?.siteId ?? "");
   if (!ID.test(productId) || !/^[a-z0-9_-]{1,40}$/i.test(siteId)) return fail("Product ya store sahi nahi hai.", 400);
 
-  const result = await syncProductToSite(productId, siteId, { stockOnly: body?.mode === "stock" });
-  return Response.json(result);
+  // Sync me kai minute lag sakte hain. Chup connection beech me toot jata hai, isliye har
+  // 10 second me ek khali jagah bhejte hain. Browser ka res.json() use andekha karta hai.
+  const encoder = new TextEncoder();
+  let beat: ReturnType<typeof setInterval> | undefined;
+  const stream = new ReadableStream({
+    async start(controller) {
+      // Browser chala bhi jaye to sync chalta rahe, isliye likhne ki galti andekhi
+      const send = (text: string) => { try { controller.enqueue(encoder.encode(text)); } catch {} };
+      send(" ");
+      beat = setInterval(() => send(" "), 10_000);
+      try {
+        send(JSON.stringify(await syncProductToSite(productId, siteId, { stockOnly: body?.mode === "stock" })));
+      } catch (e) {
+        send(JSON.stringify({ status: "failed", message: `sync ruk gaya: ${(e as Error).message}` }));
+      } finally {
+        clearInterval(beat);
+        try { controller.close(); } catch {}
+      }
+    },
+    cancel() { clearInterval(beat); },
+  });
+  return new Response(stream, { headers: { "Content-Type": "application/json", "Cache-Control": "no-store, no-transform" } });
 }
