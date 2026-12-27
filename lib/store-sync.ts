@@ -269,15 +269,16 @@ export async function syncProductToSite(
     const todo = keys.filter((k) => !/^https?:\/\//i.test(k) && !imageMap[k]);
     const failedImages: string[] = [];
     let imagesLeft = false;
-    await mapConcurrent(todo, 3, async (key) => {
-      if (Date.now() > deadline) { imagesLeft = true; return; }
+    // Ek-ek karke: store (Hobby) par 3 photo ek saath process hone se sab time out hoti thi
+    await mapConcurrent(todo, 1, async (key) => {
+      if (Date.now() > deadline - 30_000) { imagesLeft = true; return; }
       try {
         const reply = await storeCall(base, secret, "admin/import-image", "POST", {
           url: await viewUrl(key),
           folder: "products",
           // Image SEO: file ka naam is store ke title aur photo ke color se
           name: slugify(`${content.title} ${colours?.find((c) => (c.images as string[]).includes(key))?.color ?? ""}`),
-        }, 40_000);
+        }, 90_000);
         if (reply.res.ok && reply.json?.url) {
           imageMap[key] = String(reply.json.url);
           // Har photo ke turant baad yaad rakho: beech me time out ho to agli baar dobara upload na ho
