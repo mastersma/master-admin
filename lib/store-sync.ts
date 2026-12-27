@@ -85,6 +85,14 @@ async function syncVariants(
   const fail = (what: string, reply: StoreReply) => ({ map, error: `${what}: ${explain(ctx.siteId, reply)}` });
 
   try {
+    // Master me hata diye gaye colors pehle hatao: warna usi naam ka naya color purane slug se takrata hai
+    for (const [masterId, entry] of Object.entries(map)) {
+      if (!vrows.some((v) => v.id === masterId)) {
+        const r = await call(`admin/variants/${entry.id}`, "DELETE");
+        if (!r.res.ok && r.res.status !== 404) return fail("purana variant hatana", r);
+        delete map[masterId];
+      }
+    }
     for (const [i, v] of vrows.entries()) {
       const images = (v.images as string[]).map((k) => (/^https?:\/\//i.test(k) ? k : ctx.imageMap[k])).filter(Boolean);
       const sizes = (srows ?? []).filter((z) => z.variant_id === v.id);
@@ -159,14 +167,6 @@ async function syncVariants(
       }
       known.hash = hash;
       await onProgress(map);
-    }
-    // Master me hata diye gaye colors store se bhi hatao
-    for (const [masterId, entry] of Object.entries(map)) {
-      if (!vrows.some((v) => v.id === masterId)) {
-        const r = await call(`admin/variants/${entry.id}`, "DELETE");
-        if (!r.res.ok && r.res.status !== 404) return fail("purana variant hatana", r);
-        delete map[masterId];
-      }
     }
   } catch (e) {
     return { map, error: (e as Error).name === "TimeoutError" ? "variants bhejte waqt time out ho gaya." : `variants bhejne me dikkat: ${(e as Error).message}` };

@@ -235,6 +235,11 @@ export async function saveProduct(data: ProductData): Promise<{ error?: string; 
         video: v.video, price_override: v.price_override, sku: v.sku,
         meta_title: v.meta_title, meta_description: v.meta_description, style_note: v.style_note };
       let variantId = v.id;
+      // Form me id na ho (page refresh se pehle dobara Save) to usi color wali row lo, nayi mat banao
+      if (!variantId) {
+        const { data: same } = await svc.from("product_color_variants").select("id").eq("product_id", id).eq("color", v.color).limit(1);
+        variantId = same?.[0]?.id as string | undefined;
+      }
       if (variantId) {
         const { data: upd, error } = await svc.from("product_color_variants").update(values).eq("id", variantId).eq("product_id", id).select("id");
         if (error) return fail(error.message);
