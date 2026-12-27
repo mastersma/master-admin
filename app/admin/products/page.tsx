@@ -41,7 +41,7 @@ async function ProductsContent() {
   // Kaun sa product kis store me pahunch gaya (sirf server padhta hai)
   const syncRows = await masterService().from("sync_map").select("product_id, site_id, store_product_id, last_error");
   const syncOf = new Map(
-    (syncRows.data ?? []).map((r) => [`${r.product_id}:${r.site_id}`, r.store_product_id ? "" : r.last_error || "pending"])
+    (syncRows.data ?? []).map((r) => [`${r.product_id}:${r.site_id}`, r.last_error || (r.store_product_id ? "" : "pending")])
   );
 
   // Har product ka har store me kaunsa category (store ki apni)

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Link2, Loader2, Plus, Sparkles, Trash2, Upload, Wand2 } from "lucide-react";
@@ -302,30 +302,66 @@ export function ProductForm({
       }
     });
 
-  // Master me save hone ke baad har store ko ek-ek request: product store me jata hai
+  // Har store ka upload status
+  type StoreState = { siteId: string; state: "done" | "error" | "none" | "unsure"; message: string; at: string | null };
+  const [storeState, setStoreState] = useState<StoreState[]>([]);
+  const [checked, setChecked] = useState(0);
+  useEffect(() => {
+    if (!data.id) return;
+    fetch(`/api/sync-product?productId=${data.id}`, { cache: "no-store" })
+      .then((r) => r.json())
+      .then((out) => setStoreState(out.stores ?? []))
+      .catch(() => {});
+  }, [data.id, checked]);
+
+  // Ek store me upload. Error ho to uska message, warna khali.
+  async function syncOne(productId: string, s: Site, force = false): Promise<string> {
+    try {
+      // Bada product kai hisso me jata hai: "partial" aaye to wahin se dobara
+      let out: { status: string; message?: string } = { status: "partial" };
+      for (let part = 1; part <= 6 && out.status === "partial"; part++) {
+        if (part > 1) setBusy(`${s.name} me bhej raha hai, hissa ${part}...`);
+        const res = await fetch("/api/sync-product", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ productId, siteId: s.id, force }),
+        });
+        out = await res.json().catch(() => ({ status: "failed", message: `server ne jawab nahi diya (${res.status}), time out ho sakta hai.` }));
+      }
+      return out.status === "failed" || out.status === "partial" ? `${s.name}: ${out.message}` : "";
+    } catch {
+      return `${s.name}: internet ya server error.`;
+    }
+  }
+
+  // Master me save hone ke baad har store ko ek-ek request. Jisme badlav nahi, wo server khud skip karta hai.
   async function syncToStores(productId: string): Promise<string[]> {
     const failures: string[] = [];
     for (const [i, s] of sites.entries()) {
       setBusy(`${s.name} me bhej raha hai (${i + 1}/${sites.length}, photo ho to kuch der lagti hai)...`);
-      try {
-        // Bada product kai hisso me jata hai: "partial" aaye to wahin se dobara
-        let out: { status: string; message?: string } = { status: "partial" };
-        for (let part = 1; part <= 6 && out.status === "partial"; part++) {
-          if (part > 1) setBusy(`${s.name} me bhej raha hai, hissa ${part}...`);
-          const res = await fetch("/api/sync-product", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ productId, siteId: s.id }),
-          });
-          out = await res.json().catch(() => ({ status: "failed", message: `server ne jawab nahi diya (${res.status}), time out ho sakta hai.` }));
-        }
-        if (out.status === "failed" || out.status === "partial") failures.push(`${s.name}: ${out.message}`);
-      } catch {
-        failures.push(`${s.name}: internet ya server error.`);
-      }
+      const failure = await syncOne(productId, s);
+      if (failure) failures.push(failure);
+      setChecked((n) => n + 1);
     }
     return failures;
   }
+
+  // Sirf ek store. Pehle se pahuncha ho to "Dobara bhejo" zabardasti bhejta hai.
+  const uploadOne = (s: Site, force: boolean) =>
+    work(`${s.name} me bhej raha hai...`, async () => {
+      const failure = await syncOne(data.id!, s, force);
+      setChecked((n) => n + 1);
+      if (failure) throw new Error(failure);
+    });
+
+  const saveOnly = () =>
+    work("Master me save ho raha hai...", async () => {
+      const result = await saveProduct(data);
+      if (result.error || !result.id) throw new Error(result.error ?? "Save nahi hua.");
+      setData((d) => ({ ...d, id: result.id }));
+      router.push(`/admin/products/${result.id}`);
+      router.refresh();
+    });
 
   async function run(label: string, action: () => Promise<{ error?: string; id?: string }>, sync = false) {
     setError("");
@@ -792,6 +828,32 @@ export function ProductForm({
         ))}
       </div>
 
+      {data.id && (
+        <div className={panel}>
+          <p className="text-sm font-medium">Store upload status</p>
+          <p className={hint}>Button aakhri saved data bhejta hai. Badlav kiya ho to pehle &quot;Sirf save&quot; dabaiye.</p>
+          {sites.filter((s) => content(s.id).enabled).map((s) => {
+            const st = storeState.find((x) => x.siteId === s.id);
+            const done = st?.state === "done";
+            const label = done ? `✓ Pahunch gaya${st?.at ? ` (${new Date(st.at).toLocaleString("en-IN")})` : ""}`
+              : st?.state === "error" ? `! ${st.message}`
+              : st?.state === "unsure" ? "? Poora pahuncha ya nahi, pakka nahi" : "… Abhi nahi bheja";
+            return (
+              <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span className="min-w-0 flex-1 break-words">
+                  <b>{s.name}</b>{" "}
+                  <span className={done ? "text-green-700" : st?.state === "error" ? "text-red-700" : "text-amber-700"}>{label}</span>
+                </span>
+                <button type="button" disabled={!!busy} onClick={() => uploadOne(s, done)}
+                  className="rounded-md border border-border px-3 py-1.5 text-xs font-medium disabled:opacity-40">
+                  {done ? "Dobara bhejo" : "Upload"}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {status}
 
       <div className="flex flex-wrap items-center justify-end gap-2">
@@ -806,7 +868,9 @@ export function ProductForm({
           className="inline-flex h-10 items-center rounded-md border border-input bg-background px-4 text-sm font-medium hover:bg-accent">
           Cancel
         </Link>
-        <button className="btn" disabled={!!busy}>{data.id ? "Save Changes" : "Add Product"}</button>
+        <button type="button" disabled={!!busy} onClick={saveOnly}
+          className="rounded-md border border-border px-4 py-2 text-sm font-medium disabled:opacity-40">Sirf save (upload baad me)</button>
+        <button className="btn" disabled={!!busy}>{data.id ? "Save + Upload" : "Add + Upload"}</button>
       </div>
     </form>
   );

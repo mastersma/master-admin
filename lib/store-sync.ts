@@ -177,7 +177,7 @@ async function syncVariants(
 export async function syncProductToSite(
   productId: string,
   siteId: string,
-  opts: { stockOnly?: boolean } = {}
+  opts: { stockOnly?: boolean; force?: boolean } = {}
 ): Promise<SiteSyncResult> {
   // Function 300 second par band ho jata hai. Isse pehle ruk kar "partial" bhejte hain,
   // browser dobara bulata hai aur kaam wahin se aage chalta hai.
@@ -189,7 +189,7 @@ export async function syncProductToSite(
 
   const [{ data: link }, { data: mapRow }] = await Promise.all([
     svc.from("product_sites").select("enabled").eq("product_id", productId).eq("site_id", siteId).maybeSingle(),
-    svc.from("sync_map").select("store_product_id, image_map").eq("product_id", productId).eq("site_id", siteId).maybeSingle(),
+    svc.from("sync_map").select("store_product_id, image_map, last_error").eq("product_id", productId).eq("site_id", siteId).maybeSingle(),
   ]);
 
   const saveFailure = async (message: string) => {
@@ -333,6 +333,22 @@ export async function syncProductToSite(
     const productVideo = publicVideoUrl(product.video_url);
     if (productVideo) payload.video_url = productVideo;
 
+    // Is store ko jo bhejna hai uska nishaan. Pichhli poori upload jaisa hi ho to skip.
+    const [{ data: vrows }, { count }] = await Promise.all([
+      svc.from("product_color_variants").select("id, color, color_hex, images, video, price_override, sku").eq("product_id", productId).order("sort_order"),
+      svc.from("product_color_variants").select("id", { count: "exact", head: true }).eq("product_id", productId),
+    ]);
+    const { data: srows } = count
+      ? await svc.from("product_color_variant_sizes").select("variant_id, size, stock_quantity").in("variant_id", (vrows ?? []).map((v) => v.id))
+      : { data: [] };
+    const hash = createHash("sha1").update(JSON.stringify([
+      payload, vrows ?? [], (srows ?? []).map((z) => `${z.variant_id}:${z.size}:${z.stock_quantity}`).sort(),
+    ])).digest("hex");
+    if (!opts.force && storeId && !mapRow?.last_error && imageMap.__sent === hash) {
+      return result("synced", "Koi badlav nahi tha, isliye dobara nahi bheja.");
+    }
+    delete imageMap.__sent; // poora hone par hi wapas lagega
+
     let reply: StoreReply | null = null;
     let newId = storeId;
     if (storeId) {
@@ -374,6 +390,8 @@ export async function syncProductToSite(
       // isliye variants ke baad product ko dobara chhoote hain taaki color buttons turant dikhen
       await storeCall(base, secret, `admin/products/${newId}`, "PATCH", { stock_quantity: product.stock_quantity, in_stock: product.in_stock }, 20_000).catch(() => null);
     }
+    await svc.from("sync_map").update({ image_map: { ...imageMap, __sent: hash }, synced_at: new Date().toISOString() })
+      .eq("product_id", productId).eq("site_id", siteId);
     return result("synced");
   } catch (e) {
     const timeout = (e as Error).name === "TimeoutError";
