@@ -239,8 +239,8 @@ export function ProductForm({
     const picked = storeCats(site.id).find((c) => c.name.toLowerCase() === text(out.category).toLowerCase());
     setSite(site.id, {
       title,
-      // Save ho chuke product ka URL AI dobara likhne par bhi wahi rahe (Google me index ho sakta hai)
-      slug: (initial.id && content(site.id).slug) || slugify(title),
+      // URL ek baar ban gaya to wahi rahe, sirf haath se badalne par badle
+      slug: content(site.id).slug || slugify(title),
       description: text(out.description),
       meta_title: text(out.meta_title),
       meta_description: text(out.meta_description),
@@ -264,7 +264,7 @@ export function ProductForm({
         return {
           ...d,
           highlights,
-          name: title || d.name,
+          name: initial.id ? d.name : title || d.name,
           description: text(out.description) || d.description,
           category_id: d.category_id || category?.id || "",
           fabric: text(out.fabric) || d.fabric,
@@ -475,7 +475,12 @@ export function ProductForm({
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Name *">{input("name")}</Field>
+        <Field label="Name *">
+          {input("name")}
+          {initial.id && data.name !== initial.name && (
+            <p className={hint}>Store ke title abhi purane hain. Naye banane ke liye &quot;Generate with AI&quot; dabaiye, phir Save + Upload.</p>
+          )}
+        </Field>
         <Field label="SKU code">
           <div className="flex gap-1.5">
             {input("sku", { placeholder: "auto-generated on save" })}

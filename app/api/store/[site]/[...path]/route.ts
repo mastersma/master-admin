@@ -15,7 +15,7 @@ const ALLOWED: [string, RegExp][] = [
   ["POST", new RegExp(`^admin/orders/${ID}/(request-online-payment|revert-to-cod)$`)],
   ["PUT", new RegExp(`^admin/orders/${ID}/cost-price$`)],
   ["GET", new RegExp(`^admin/orders/${ID}/(payment-request-events|review-link|status-history)$`)],
-  ["POST", /^admin\/delhivery\/(create-shipment|rate-estimate)$/],
+  ["POST", /^admin\/delhivery\/(create-shipment|rate-estimate|pickup)$/],
   ["GET", /^admin\/international$/],
   ["POST", /^admin\/international\/ship$/],
   ["GET", new RegExp(`^(orders/${ID}/tracking|invoice/${ID})$`)],

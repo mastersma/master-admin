@@ -4,7 +4,8 @@ import { rememberOrder, siteOf, storeApi, storeOf, type StoreInfo } from '@/lib/
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { Loader2, Truck, Search, X, Copy, Check, Trash2, ExternalLink, Wallet, Download, CheckCircle2, XCircle, MessageCircle, Smartphone, Monitor, Tablet } from 'lucide-react';
+import { Loader2, Truck, Search, X, Copy, Check, Trash2, ExternalLink, Wallet, Download, CheckCircle2, XCircle, MessageCircle, Smartphone, Monitor, Tablet, Printer } from 'lucide-react';
+import PickupModal from '@/components/admin/pickup-modal';
 import { formatINR } from '@/lib/format';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -361,6 +362,13 @@ function trackingFullyDelivered(t: any): boolean {
   }
   return !!t.tracked && isDeliveredText(t.currentStatus);
 }
+// Order ke Delhivery waybill (split order me har parcel ka alag). International ka label yahan se nahi.
+function labelWaybills(order: Order): string[] {
+  if (order.is_international || order.status === 'cancelled' || order.status === 'failed') return [];
+  const list = order._shipments?.length ? order._shipments.map((s) => s.waybill) : [order.tracking_number];
+  return list.filter((w): w is string => !!w);
+}
+
 const sortNewest = (list: Order[]) => list.sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)));
 
 export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connected: boolean })[] }) {
@@ -836,6 +844,61 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
     }
   };
 
+  // ---- Label print + Delhivery pickup ----
+  const [labelSize, setLabelSize] = useState<'A4' | '4R'>('A4');
+  const [printing, setPrinting] = useState(false);
+  const [pickupOpen, setPickupOpen] = useState(false);
+
+  const printLabels = async (ids: string[]) => {
+    const groups = new Map<string, string[]>();
+    let skipped = 0;
+    for (const id of ids) {
+      const order = allOrders.find((o) => o.id === id);
+      const waybills = order ? labelWaybills(order) : [];
+      if (!waybills.length) {
+        skipped += 1;
+        continue;
+      }
+      groups.set(siteOf(id), [...(groups.get(siteOf(id)) ?? []), ...waybills]);
+    }
+    if (groups.size === 0) {
+      toast.error('Is order ka Delhivery waybill nahi hai, pehle shipment banaiye');
+      return;
+    }
+    // Tab click ke waqt hi kholna padta hai, warna popup blocker rok deta hai
+    const tab = window.open('', '_blank');
+    setPrinting(true);
+    try {
+      const res = await fetch('/api/labels', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ size: labelSize, groups: Array.from(groups, ([site, waybills]) => ({ site, waybills })) }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        throw new Error(body?.error || `Label nahi bana (HTTP ${res.status})`);
+      }
+      const url = URL.createObjectURL(await res.blob());
+      if (tab) {
+        tab.location.href = url;
+      } else {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'labels.pdf';
+        a.click();
+      }
+      window.setTimeout(() => URL.revokeObjectURL(url), 5 * 60_000);
+      const missing = res.headers.get('X-Missing-Waybills');
+      if (missing) toast.warning(`In waybill ka label nahi mila: ${missing}`, { duration: 15000 });
+      if (skipped) toast.warning(`${skipped} order chhod diye (waybill nahi, international ya cancelled)`);
+    } catch (err) {
+      tab?.close();
+      toast.error(err instanceof Error ? err.message : 'Label nahi bana', { duration: 15000 });
+    } finally {
+      setPrinting(false);
+    }
+  };
+
   // ---- Select rows + bulk delete ----
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
@@ -905,6 +968,22 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
           {problems.map((p) => <p key={p} className="text-destructive">{p}</p>)}
         </div>
       )}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          Label size
+          <select
+            value={labelSize}
+            onChange={(e) => setLabelSize(e.target.value as 'A4' | '4R')}
+            className="rounded border bg-background px-2 py-1.5 text-xs text-foreground"
+          >
+            <option value="A4">A4</option>
+            <option value="4R">4x6 (thermal)</option>
+          </select>
+        </label>
+        <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setPickupOpen(true)}>
+          <Truck className="h-3.5 w-3.5" /> Pickup bulayein
+        </Button>
+      </div>
       {view === 'simple' && (
         <OrdersOverview
           stores={stores}
@@ -1051,6 +1130,16 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
               Clear
             </Button>
             <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              disabled={printing}
+              onClick={() => printLabels(Array.from(selectedIds))}
+            >
+              {printing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Printer className="h-3.5 w-3.5" />}
+              Print Labels
+            </Button>
+            <Button
               variant="destructive"
               size="sm"
               className="gap-1.5"
@@ -1119,6 +1208,8 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
                   onUpdateDetails={updateOrderDetails}
                   savingDetails={savingDetailsFor === o.id}
                   onReload={load}
+                  onPrintLabel={(id) => printLabels([id])}
+                  printing={printing}
                 />
               ))
             )}
@@ -1127,6 +1218,13 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
       </div>
         </>
       )}
+
+      <PickupModal
+        open={pickupOpen}
+        onOpenChange={setPickupOpen}
+        stores={stores.filter((s) => s.connected)}
+        defaultStore={storeFilter}
+      />
 
       <CreateShipmentModal
         orderId={shipmentModalOrderId ?? ''}
@@ -1879,6 +1977,8 @@ function OrderRow({
   onUpdateDetails,
   savingDetails,
   onReload,
+  onPrintLabel,
+  printing,
 }: {
   order: Order;
   selected: boolean;
@@ -1897,6 +1997,8 @@ function OrderRow({
   ) => Promise<boolean>;
   savingDetails: boolean;
   onReload: () => void;
+  onPrintLabel: (id: string) => void;
+  printing: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -2370,6 +2472,17 @@ function OrderRow({
                   <Truck className="h-3.5 w-3.5 text-secondary" />
                   <span className="font-medium">{order.tracking_number}</span>
                 </div>
+              )}
+              {labelWaybills(order).length > 0 && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={printing}
+                  onClick={() => onPrintLabel(order.id)}
+                  className="h-auto gap-1.5 px-2 py-1 text-[11px]"
+                >
+                  <Printer className="h-3 w-3" /> Label print
+                </Button>
               )}
               {remainingToShip > 0 && !['cancelled', 'delivered', 'failed'].includes(order.status) && (
                 <>
