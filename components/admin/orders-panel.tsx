@@ -850,7 +850,7 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
   };
 
   // ---- Label print + Delhivery pickup ----
-  const [labelSize, setLabelSize] = useState<'A4' | '4R'>('A4');
+  const [labelSize, setLabelSize] = useState<'A4' | '4R'>('4R');
   const [printing, setPrinting] = useState(false);
   const label = useLabelSettings();
   const [pickupOpen, setPickupOpen] = useState(false);

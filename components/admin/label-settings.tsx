@@ -73,7 +73,7 @@ export function LabelSettingsControls({ stores, settings }: { stores: { id: stri
       <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
         Design
         <select value={template} onChange={(e) => update({ template: e.target.value })} className={box}>
-          <option value="fixed">Delhivery (saaf)</option>
+          <option value="fixed">Delhivery jaisa</option>
           <option value="royal">Royal</option>
           <option value="band">Side Band</option>
           <option value="minimal">Minimal</option>

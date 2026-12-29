@@ -69,11 +69,16 @@ function read(s: Slip) {
     qty: str(s, "qty", "quantity"),
     hsn: str(s, "hsn_code", "hsn"),
     order: str(s, "oid", "order"),
+    sellerName: str(s, "snm", "seller_name", "cl"),
+    sellerAddress: str(s, "sadd", "seller_add"),
+    gst: str(s, "seller_gst_tin", "client_gst_tin", "gst_tin"),
+    date: str(s, "cd").replace("T", " ").replace(/\.\d+.*$/, ""),
+    mode: ({ s: "Surface", e: "Express" } as Record<string, string>)[str(s, "mot").charAt(0).toLowerCase()] ?? "",
   };
 }
 
 // ---- Drawing (y upar se ginte hain) ----
-type Fonts = { bold: PDFFont; serif: PDFFont };
+type Fonts = { bold: PDFFont; serif: PDFFont; regular: PDFFont };
 
 function wrap(text: string, font: PDFFont, size: number, width: number) {
   const lines: string[] = [];
@@ -100,10 +105,10 @@ function pen(page: PDFPage) {
     page.drawText(value, { x: align === "l" ? x : align === "c" ? x - w / 2 : x - w, y: H - y, size, font, color });
   };
   // jagah me na aaye to akshar chhota karo
-  const fit = (value: string, x: number, y: number, max: number, width: number, font: PDFFont, align: "l" | "c" | "r" = "l") => {
+  const fit = (value: string, x: number, y: number, max: number, width: number, font: PDFFont, align: "l" | "c" | "r" = "l", color = BLACK) => {
     let size = max;
     while (size > 6 && font.widthOfTextAtSize(value, size) > width) size -= 0.5;
-    text(value, x, y, size, font, align);
+    text(value, x, y, size, font, align, color);
   };
   const rect = (x: number, y: number, w: number, h: number, fill = false, thick = 1) =>
     page.drawRectangle({ x, y: H - y - h, width: w, height: h, borderColor: BLACK, borderWidth: fill ? 0 : thick, color: fill ? BLACK : undefined });
@@ -127,7 +132,7 @@ function pen(page: PDFPage) {
 export type LabelOptions = { template: Template; storeName: string; logo?: PDFImage; showCourier: boolean };
 
 export async function loadFonts(doc: PDFDocument): Promise<Fonts> {
-  return { bold: await doc.embedFont(StandardFonts.HelveticaBold), serif: await doc.embedFont(StandardFonts.TimesRomanBold) };
+  return { bold: await doc.embedFont(StandardFonts.HelveticaBold), serif: await doc.embedFont(StandardFonts.TimesRomanBold), regular: await doc.embedFont(StandardFonts.TimesRoman) };
 }
 
 export function drawLabel(page: PDFPage, slip: Slip, fonts: Fonts, opt: LabelOptions) {
@@ -135,116 +140,145 @@ export function drawLabel(page: PDFPage, slip: Slip, fonts: Fonts, opt: LabelOpt
   const { bold: B, serif: S } = fonts;
   // Font me jo akshar nahi (jaise Bengali/Hindi) unhe badalne ke bajay label rok dete hain
   const known = new Set(B.getCharacterSet());
-  for (const value of [d.name, d.address, d.city, d.seller, d.returnTo, d.product, d.order]) {
+  for (const value of [d.name, d.address, d.city, d.seller, d.sellerName, d.gst, d.returnTo, d.product, d.order]) {
     if (Array.from(value).some((ch) => !known.has(ch.codePointAt(0) as number))) {
       throw new Error("address/naam me English ke bahar ke akshar hain");
     }
   }
-  const t = opt.template;
+  return drawPortal(page, d, fonts, opt);
+}
+
+// Delhivery panel (one.delhivery.com) wale label jaisa layout. Saare design isi par bante hain,
+// sirf sajawat alag hai, taaki kisi me koi jaankari kam na ho.
+function drawPortal(page: PDFPage, d: ReturnType<typeof read>, fonts: Fonts, opt: LabelOptions) {
+  const { bold: H1, serif: B, regular: N } = fonts;
   const p = pen(page);
-  const band = t === "band";
-  const x1 = band ? 34 : 8, x2 = W - 8;
-  const L = x1 + 7, R = x2 - 7, wide = R - L, mid = (L + R) / 2;
-  const rule = (y: number, thick = 0.8) => p.line(x1, y, x2, y, t === "minimal" ? Math.max(thick, 1) : thick);
-
-  if (t !== "minimal") p.rect(6, 6, W - 12, H - 12, false, t === "royal" ? 2.5 : 1.2);
-  if (t === "royal") p.rect(9.5, 9.5, W - 19, H - 19, false, 0.6);
-  if (band) {
-    p.rect(6, 6, 28, H - 12, true);
-    let size = 15;
-    const name = opt.storeName.toUpperCase();
-    while (size > 8 && S.widthOfTextAtSize(name, size) > H - 40) size -= 0.5;
-    page.drawText(name, { x: 25, y: (H - S.widthOfTextAtSize(name, size)) / 2, size, font: S, color: WHITE, rotate: degrees(90) });
-  }
-
-  // Header: logo (ya store ka naam) aur courier
-  const logoBox = (bx: number, bw: number, align: "l" | "c") => {
-    if (opt.logo) {
-      const k = Math.min(bw / opt.logo.width, 40 / opt.logo.height);
-      const w = opt.logo.width * k, h = opt.logo.height * k;
-      page.drawImage(opt.logo, { x: align === "c" ? bx + (bw - w) / 2 : bx, y: H - 33 - h / 2, width: w, height: h });
-    } else {
-      p.fit(opt.storeName, align === "c" ? bx + bw / 2 : bx, 40, 24, bw, S, align);
-    }
+  const t = opt.template;
+  const x1 = t === "band" ? 34 : 8, x2 = 280;
+  const L = x1 + 4, R = x2 - 4, wide = R - L, cx = (x1 + x2) / 2;
+  const c2 = x2 - 42, c1 = x2 - 83; // Price / Total column
+  const payX = x2 - 61, payC = (payX + x2) / 2;
+  const rule = (y: number) => p.line(x1, y, x2, y, t === "minimal" ? 1.6 : 1);
+  const lines = (list: string[], x: number, y: number, size: number, font: PDFFont) =>
+    list.forEach((l, i) => p.text(l, x, y + i * (size + 1.5), size, font));
+  // "Seller:" jaisa bold naam, uske baad normal text
+  const field = (label: string, value: string, y: number, width: number, max: number) => {
+    const indent = `${label} `;
+    const lead = B.widthOfTextAtSize(indent, 9);
+    const first = wrap(value, N, 9, width - lead)[0] ?? "";
+    const rest = wrap(value.slice(first.length).trim(), N, 9, width);
+    const out = [first, ...rest].slice(0, max);
+    p.text(label, L, y, 9, B);
+    out.forEach((l, i) => p.text(l, i ? L : L + lead, y + i * 10, 9, N));
+    return y + out.length * 10;
   };
-  if (t === "fixed") {
-    logoBox(L, opt.showCourier ? 128 : wide, "c");
-    if (opt.showCourier) {
-      p.line(145, 6, 145, 58);
-      p.text("DELHIVERY", 213, 39, 18, B, "c");
-    }
-  } else {
-    logoBox(L, wide, t === "minimal" ? "l" : "c");
-    if (opt.showCourier) p.text("DELHIVERY", t === "royal" ? mid : R, 55, 7, B, t === "royal" ? "c" : "r");
+  if (t !== "minimal") p.rect(8, 8, 272, 416, false, t === "royal" ? 2.5 : 1.5);
+  if (t === "royal") p.rect(5, 5, 278, 422, false, 0.7);
+  if (t === "band") {
+    p.rect(8, 8, 26, 416, true);
+    const name = opt.storeName.toUpperCase();
+    let size = 15;
+    while (size > 8 && B.widthOfTextAtSize(name, size) > 390) size -= 0.5;
+    page.drawText(name, { x: 26, y: (H - B.widthOfTextAtSize(name, size)) / 2, size, font: B, color: WHITE, rotate: degrees(90) });
   }
-  rule(58, t === "minimal" ? 2 : 0.8);
 
-  // AWB, PIN, routing code
-  p.barcode(d.waybill, L + (wide - 72) / 2, 64, 42, wide - 92);
-  p.text(d.waybill, L + (wide - 72) / 2, 117, 10, B, "c");
-  p.fit(d.pin, R, 82, 14, 68, B, "r");
-  p.fit(d.sort, R, 101, 16, 68, B, "r");
-  rule(122);
+  // Logo | DELHIVERY
+  const split = opt.showCourier ? cx : x2;
+  if (opt.logo) {
+    const k = Math.min((split - x1 - 8) / opt.logo.width, 36 / opt.logo.height);
+    const w = opt.logo.width * k, h = opt.logo.height * k;
+    page.drawImage(opt.logo, { x: (x1 + split - w) / 2, y: H - 29 - h / 2, width: w, height: h });
+  } else p.fit(opt.storeName, (x1 + split) / 2, 36, 22, split - x1 - 8, B, "c");
+  if (opt.showCourier) {
+    if (t !== "minimal") p.line(cx, 8, cx, 50, 1);
+    p.fit("DELHIVERY", (cx + x2) / 2, 36, 20, (x2 - x1) / 2 - 8, H1, "c");
+  }
+  rule(50);
 
-  // Customer aur payment
-  const boxX = R - 80;
-  p.text("Shipping Address:", L, 133, 8.5, B);
-  const nameSize = 12.5;
-  p.fit(d.name, L, 147, nameSize, wide - 90, t === "royal" ? S : B);
-  p.text("Phone:", L, 158, 8, B);
-  let size = 9.5;
-  let lines: string[] = [];
+  p.barcode(d.waybill, cx, 54, 39, wide - 14);
+  p.text(d.waybill, cx, 104, 10, B, "c");
+  p.text(d.pin, L, 114, 11, N);
+  p.text(d.sort, R, 114, 11, B, "r");
+  rule(118);
+
+  // Ship To | payment
+  p.text("Ship To:", L, 129, 10, B);
+  p.fit(d.name.toUpperCase(), L, 141, 11, payX - L - 6, B);
+  let size = 10;
+  let address: string[] = [];
   for (; size >= 8; size -= 0.5) {
-    lines = [...wrap(d.address, B, size, wide - 88), ...wrap(d.city, B, size, wide - 88)];
-    if (lines.length * (size + 1.5) <= 52) break;
+    address = [...wrap(d.address, N, size, payX - L - 6), ...wrap(d.city, N, size, payX - L - 6)];
+    if (address.length * (size + 1.5) <= 66) break;
   }
   if (size < 8) throw new Error("address bahut lamba hai, label me poora nahi aata");
-  lines.forEach((l, i) => p.text(l, L, 169 + i * (size + 1.5), size, B));
-  p.text(`PIN: ${d.pin}`, L, 222, 10, B);
-  if (t === "fixed") p.line(boxX - 2, 122, boxX - 2, 226);
-  if (t === "royal") p.rect(boxX, 134, 80, 62, false, 1.8);
-  if (band) p.rect(boxX, 134, 80, 62, false, 2.5);
-  p.text(d.cod ? "COD" : "PREPAID", boxX + 40, 156, 13, B, "c");
-  p.fit(d.cod ? money(d.amount) : "No cash", boxX + 40, 181, 15, 74, B, "c");
+  lines(address, L, 152, size, N);
+  p.text(`PIN:${d.pin}`, L, 222, 10, B);
+  // COD ko kaale box me (Delhivery jaisa design me saada), taaki paisa lena na chhoote
+  const inverse = d.cod && t !== "fixed";
+  const ink = inverse ? WHITE : BLACK;
+  if (inverse) p.rect(payX, 118, x2 - payX, 108, true);
+  else if (t === "royal" || t === "band") p.rect(payX + 3, 123, x2 - payX - 6, 98, false, 2);
+  if (t !== "minimal") p.line(payX, 118, payX, 226, 1);
+  p.text(d.cod ? "COD" : "Pre-paid", payC, 148, 11, B, "c", ink);
+  if (d.mode) p.text(d.mode, payC, 161, 11, B, "c", ink);
+  const value = Number.isInteger(d.amount) ? String(d.amount) : d.amount.toFixed(2);
+  p.text("INR", payC, 185, 11, B, "c", ink);
+  p.fit(value, payC, 199, 14, x2 - payX - 10, B, "c", ink);
   rule(226);
 
-  p.text("Seller:", L, 236, 8, B);
-  wrap(d.seller, B, 8, wide).slice(0, 2).forEach((l, i) => p.text(l, L, 245 + i * 9, 8, B));
-  rule(257);
+  // Seller | Date
+  const dateBox = d.date ? c1 : x2;
+  let y = 237;
+  if (d.sellerName) y = field("Seller:", d.sellerName, y, dateBox - L - 4, 1);
+  if (d.sellerAddress) y = field("Address:", d.sellerAddress, y, dateBox - L - 4, d.gst ? 2 : 3);
+  if (d.gst) field("GST:", d.gst, y, dateBox - L - 4, 1);
+  if (d.date) {
+    p.line(c1, 226, c1, 278, 1);
+    p.text("Date:", c1 + 4, 249, 9, B);
+    lines(wrap(d.date, N, 9, 75).slice(0, 2), c1 + 4, 260, 9, N);
+  }
+  rule(278);
 
   // Product table
-  const dark = t !== "fixed";
-  if (dark) p.rect(x1, 257, x2 - x1, 14, true);
-  const head = dark ? WHITE : BLACK;
-  p.text("Product", L, 267, 8.5, B, "l", head);
-  p.text("Price", R - 58, 267, 8.5, B, "r", head);
-  p.text("Total", R, 267, 8.5, B, "r", head);
-  if (!dark) rule(271);
-  let product = wrap(`${d.product}${d.qty ? ` x${d.qty}` : ""}`, B, 8, wide - 118);
-  if (product.length > 3) product = [...product.slice(0, 2), `${product[2].slice(0, -3)}...`];
-  product.forEach((l, i) => p.text(l, L, 281 + i * 9, 8, B));
-  if (d.hsn) p.text(`HSN: ${d.hsn}`, L, 281 + product.length * 9, 8, B);
-  p.fit(money(d.total), R - 58, 281, 8, 56, B, "r");
-  p.fit(money(d.total), R, 281, 8, 56, B, "r");
-  rule(311);
-  p.text("Total", L, 322, 9, B);
-  p.fit(money(d.total), R - 58, 322, 9, 57, B, "r");
-  p.fit(money(d.total), R, 322, 9, 57, B, "r");
-  rule(326);
-
-  // Order barcode, phir alag box me return address
-  if (d.order) {
-    // Poora 36 akshar ka ID barcode me bahut ghana ho jata hai, isliye admin wala 8 akshar ka number
-    const short = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(d.order) ? d.order.slice(0, 8).toUpperCase() : d.order;
-    p.barcode(short, (x1 + x2) / 2, 331, 30, x2 - x1 - 16);
-    p.fit(d.order, (x1 + x2) / 2, 370, 8, wide, B, "c");
+  const amount = `INR ${Number.isInteger(d.total) ? d.total : d.total.toFixed(2)}`;
+  const dark = t === "royal" || t === "band";
+  if (dark) p.rect(x1, 278, x2 - x1, 17, true);
+  const headInk = dark ? WHITE : BLACK;
+  const mid1 = (c1 + c2) / 2, mid2 = (c2 + x2) / 2;
+  p.text("Product(Qty)", L, 290, 9, N, "l", headInk);
+  p.text("Price", mid1, 290, 9, N, "c", headInk);
+  p.text("Total", mid2, 290, 9, N, "c", headInk);
+  rule(295);
+  let product = wrap(`${d.product}${d.qty ? ` x${d.qty}` : ""}`, N, 9, c1 - L - 4);
+  if (product.length > 4) product = [...product.slice(0, 3), `${product[3].slice(0, -3)}...`];
+  lines(product, L, 307, 9, N);
+  p.fit(amount, mid1, 321, 9, 38, N, "c");
+  p.fit(amount, mid2, 321, 9, 38, N, "c");
+  rule(341);
+  p.text("Total", L, 356, 9, N);
+  p.fit(amount, mid1, 356, 9, 38, N, "c");
+  p.fit(amount, mid2, 356, 9, 38, N, "c");
+  rule(366);
+  if (t !== "minimal") {
+    p.line(c1, dark ? 295 : 278, c1, 366, 1);
+    p.line(c2, dark ? 295 : 278, c2, 366, 1);
   }
-  rule(375, t === "minimal" ? 2 : 0.8);
-  p.text("Return Address:", L, 385, 8.5, B);
-  let back = wrap(d.returnTo, B, 8, wide);
-  let backSize = 8;
-  if (back.length > 4) { backSize = 7; back = wrap(d.returnTo, B, backSize, wide); }
-  if (back.length > 4) throw new Error("return address bahut lamba hai");
-  back.forEach((l, i) => p.text(l, L, 395 + i * (backSize + 1), backSize, B));
+
+  // Order barcode (poora 36 akshar ka ID bahut ghana hota hai, isliye 8 akshar)
+  if (d.order) {
+    const short = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(d.order) ? d.order.slice(0, 8).toUpperCase() : d.order;
+    p.barcode(short, cx, 369, 15, wide - 14);
+    p.fit(d.order, cx, 391, 6.5, wide, N, "c");
+  }
+  rule(394);
+
+  let back: string[] = [];
+  let backSize = 9;
+  for (; backSize >= 6.5; backSize -= 0.5) {
+    back = wrap(`Return Address: ${d.returnTo}`, N, backSize, wide);
+    if (back.length * (backSize + 0.5) <= 27) break;
+  }
+  if (backSize < 6.5) throw new Error("return address bahut lamba hai");
+  back.forEach((l, i) => p.text(l, L, 403 + i * (backSize + 0.5), backSize, N));
   return d.waybill;
 }
