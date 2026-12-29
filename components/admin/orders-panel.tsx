@@ -65,6 +65,7 @@ import OrdersOverview from '@/components/admin/orders-overview';
 import { markReview, useReviewTracking } from '@/components/admin/review-tracking';
 import { RtoControl, useRtoReceived } from '@/components/admin/rto-received';
 import { rtoState } from '@/lib/rto';
+import { LabelSettingsControls, useLabelSettings } from '@/components/admin/label-settings';
 
 type Order = {
   id: string;
@@ -851,6 +852,7 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
   // ---- Label print + Delhivery pickup ----
   const [labelSize, setLabelSize] = useState<'A4' | '4R'>('A4');
   const [printing, setPrinting] = useState(false);
+  const label = useLabelSettings();
   const [pickupOpen, setPickupOpen] = useState(false);
 
   const printLabels = async (ids: string[]) => {
@@ -876,7 +878,7 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
       const res = await fetch('/api/labels', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ size: labelSize, groups: Array.from(groups, ([site, waybills]) => ({ site, waybills })) }),
+        body: JSON.stringify({ size: labelSize, template: label.template, showCourier: label.showCourier, logos: label.logos, groups: Array.from(groups, ([site, waybills]) => ({ site, waybills })) }),
       });
       if (!res.ok) {
         const body = await res.json().catch(() => null);
@@ -894,6 +896,10 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
       window.setTimeout(() => URL.revokeObjectURL(url), 5 * 60_000);
       const missing = res.headers.get('X-Missing-Waybills');
       if (missing) toast.warning(`In waybill ka label nahi mila: ${missing}`, { duration: 15000 });
+      const reasons = decodeURIComponent(res.headers.get('X-Label-Errors') || '');
+      if (reasons) toast.error(reasons, { duration: 20000 });
+      const noLogo = decodeURIComponent(res.headers.get('X-No-Logo') || '');
+      if (noLogo) toast.warning(`${noLogo}: logo PNG/JPG nahi mila, naam chhapa hai. "Logo badlo" se lagaiye`, { duration: 15000 });
       if (skipped) toast.warning(`${skipped} order chhod diye (waybill nahi, international ya cancelled)`);
     } catch (err) {
       tab?.close();
@@ -984,6 +990,7 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
             <option value="4R">4x6 (thermal)</option>
           </select>
         </label>
+        <LabelSettingsControls stores={stores} settings={label} />
         <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setPickupOpen(true)}>
           <Truck className="h-3.5 w-3.5" /> Pickup bulayein
         </Button>
