@@ -31,6 +31,10 @@ const GROUPS = [
   },
 ];
 
+// Desktop par sidebar band (sirf icons) rehta hai, mouse le jane par (ya keyboard focus par) khulta hai.
+// Ye class sirf band halat me text chhupati hai; mobile drawer par asar nahi (waha group/rail nahi hai).
+const HIDE_WHEN_CLOSED = "transition-opacity group-[&:not(:hover):not(:has(:focus-visible))]/rail:opacity-0";
+
 export function AdminShell({ children, signOut }: { children: ReactNode; signOut: () => Promise<void> }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -53,20 +57,20 @@ export function AdminShell({ children, signOut }: { children: ReactNode; signOut
 
   const sidebar = (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2.5 px-5 py-6">
+      <div className="flex items-center gap-2.5 px-5 py-6 lg:px-3.5">
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary font-serif text-base font-bold text-primary-foreground">
           M
         </div>
-        <div className="min-w-0">
+        <div className={`min-w-0 ${HIDE_WHEN_CLOSED}`}>
           <p className="truncate font-serif text-lg font-bold leading-tight text-primary">Master</p>
           <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">Admin</p>
         </div>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 pb-4">
+      <nav className="flex-1 overflow-y-auto overflow-x-hidden px-3 pb-4">
         {GROUPS.map((group) => (
           <div key={group.label} className="mb-5">
-            <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/70">
+            <p className={`mb-1.5 truncate px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/70 ${HIDE_WHEN_CLOSED}`}>
               {group.label}
             </p>
             <ul className="space-y-0.5">
@@ -85,7 +89,7 @@ export function AdminShell({ children, signOut }: { children: ReactNode; signOut
                       }`}
                     >
                       <item.icon className="h-4 w-4 shrink-0" />
-                      <span className="truncate">{item.label}</span>
+                      <span className={`truncate ${HIDE_WHEN_CLOSED}`}>{item.label}</span>
                     </Link>
                   </li>
                 );
@@ -98,7 +102,7 @@ export function AdminShell({ children, signOut }: { children: ReactNode; signOut
       <form action={signOut} className="border-t border-border px-3 py-3">
         <button className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium text-destructive transition-colors hover:bg-destructive/10">
           <LogOut className="h-4 w-4 shrink-0" />
-          Log out
+          <span className={`whitespace-nowrap ${HIDE_WHEN_CLOSED}`}>Log out</span>
         </button>
       </form>
     </div>
@@ -106,8 +110,11 @@ export function AdminShell({ children, signOut }: { children: ReactNode; signOut
 
   return (
     <div className="flex min-h-screen bg-muted/40">
-      <aside className="hidden w-64 shrink-0 border-r border-border bg-card lg:block">
-        <div className="sticky top-0 h-screen">{sidebar}</div>
+      {/* Page me sirf 4rem jagah leta hai; khulne par content ke upar aata hai, isliye table hilti nahi */}
+      <aside className="relative z-40 hidden w-16 shrink-0 lg:block">
+        <div className="group/rail sticky top-0 h-screen w-16 overflow-hidden border-r border-border bg-card transition-[width,box-shadow] duration-200 hover:w-64 hover:shadow-xl has-[:focus-visible]:w-64 has-[:focus-visible]:shadow-xl motion-reduce:transition-none">
+          {sidebar}
+        </div>
       </aside>
 
       {open && (
