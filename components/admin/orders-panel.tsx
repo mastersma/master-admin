@@ -63,6 +63,8 @@ import CreateShipmentModal, {
 import CodConfirmationControls from '@/components/admin/cod-confirmation-controls';
 import OrdersOverview from '@/components/admin/orders-overview';
 import { markReview, useReviewTracking } from '@/components/admin/review-tracking';
+import { RtoControl, useRtoReceived } from '@/components/admin/rto-received';
+import { rtoState } from '@/lib/rto';
 
 type Order = {
   id: string;
@@ -348,9 +350,10 @@ const isDeliveredText = (s?: string) => /^delivered$/i.test(String(s ?? '').trim
 // Courier ki taraf se ek chhota status text (RTO ho to hamesha "RTO")
 function courierStatusText(t: any): string {
   if (!t || t.international || t.error) return '';
-  const list: string[] = [];
-  if (Array.isArray(t.shipments) && t.shipments.length > 0) for (const s of t.shipments) list.push(String(s?.currentStatus ?? ''));
-  else list.push(String(t.currentStatus ?? ''));
+  const parcels: any[] = Array.isArray(t.shipments) && t.shipments.length > 0 ? t.shipments : [t];
+  const list: string[] = parcels.map((s) => String(s?.currentStatus ?? ''));
+  const states = parcels.map((s) => rtoState(s ?? {})).filter(Boolean);
+  if (states.length > 0 && states.every((x) => x === 'arrived')) return 'RTO delivered';
   const rto = list.find((x) => /\brto\b/i.test(x) || /^returned?\b/i.test(x.trim()));
   return rto ?? list.find(Boolean) ?? '';
 }
@@ -376,6 +379,7 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
   const [allOrders, setOrders] = useState<Order[]>(() => sortNewest(Object.values(ORDERS_CACHE).flat()));
   const [loading, setLoading] = useState(false);
   const reviewTracking = useReviewTracking();
+  const rtoReceived = useRtoReceived();
   const [courierStatus, setCourierStatus] = useState<Record<string, string>>(() => ({ ...COURIER_STATUS_CACHE }));
   const [storeFilter, setStoreFilter] = useState('all');
   const [problems, setProblems] = useState<string[]>([]);
@@ -986,6 +990,8 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
       </div>
       {view === 'simple' && (
         <OrdersOverview
+          rtoMap={rtoReceived.map}
+          rtoSetupNeeded={rtoReceived.setupNeeded}
           stores={stores}
           allOrders={allOrders}
           courierStatus={courierStatus}
@@ -1210,6 +1216,8 @@ export default function OrdersPanel({ stores }: { stores: (StoreInfo & { connect
                   onReload={load}
                   onPrintLabel={(id) => printLabels([id])}
                   printing={printing}
+                  courier={courierStatus[o.id]}
+                  rtoReceivedAt={rtoReceived.map[o.id]}
                 />
               ))
             )}
@@ -1979,7 +1987,11 @@ function OrderRow({
   onReload,
   onPrintLabel,
   printing,
+  courier,
+  rtoReceivedAt,
 }: {
+  courier?: string;
+  rtoReceivedAt?: string;
   order: Order;
   selected: boolean;
   onToggleSelect: (id: string) => void;
@@ -2455,6 +2467,9 @@ function OrderRow({
           )}
         </td>
         <td data-label="Shipping" className={`px-4 py-3 align-top text-sm ${M_LABEL} @max-[1280px]:block @max-[1280px]:p-0`}>
+          {(rtoReceivedAt || (/\brto\b|^returned?\b/i.test(courier ?? '') && order.status !== 'delivered' && order.status !== 'failed')) && (
+            <div className="mb-2"><RtoControl orderId={order.id} courier={courier} receivedAt={rtoReceivedAt} /></div>
+          )}
           {order.tracking_number || (order._shipments?.length ?? 0) > 0 ? (
             <div className="flex flex-col items-start gap-1.5">
               {(order._shipments?.length ?? 0) > 0 ? (

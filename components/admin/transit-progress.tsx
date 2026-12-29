@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Car, CheckCircle2, Loader2, MapPin, PackageCheck, RefreshCw, RotateCcw, Truck, Warehouse } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { storeApi } from '@/lib/store-context';
+import { rtoState } from '@/lib/rto';
 
 // ── Live tracking data (Delhivery, store ki /orders/:id/tracking API se) ──
 interface Scan {
@@ -159,7 +160,7 @@ function rtoStepOfText(t: string): number {
 
 function parcelStep(p: Parcel, mode: Mode = 'forward', returned = false): number {
   if (mode === 'rto') {
-    if (returned) return 4;
+    if (returned || rtoState(p) === 'arrived') return 4;
     let step = 1;
     const cur = rtoStepOfText(textOf(p.currentStatus));
     step = Math.max(step, cur);

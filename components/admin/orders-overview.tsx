@@ -10,6 +10,7 @@ import { SupplierOrderControl, SupplierPendingQueue, SupplierQueue } from '@/com
 import CodPendingQueue from '@/components/admin/cod-pending-queue';
 import SalesChart from '@/components/admin/sales-chart';
 import ProfitSummary from '@/components/admin/profit-summary';
+import { RtoControl, type RtoMap } from '@/components/admin/rto-received';
 import { ReviewControl, reviewStateOf, type ReviewMap, type ReviewState } from '@/components/admin/review-tracking';
 
 // Orders ka saral view: 1) kis store se order aaya, 2) aaj kya karna hai,
@@ -197,7 +198,12 @@ export default function OrdersOverview({
   onShowFull,
   onReload,
   shippingId,
+  rtoMap = {},
+  rtoSetupNeeded,
 }: {
+  // Order id -> RTO parcel haath me kab mila
+  rtoMap?: RtoMap;
+  rtoSetupNeeded?: boolean;
   stores: StoreLite[];
   allOrders: OverviewOrder[];
   // Order id -> courier ka latest status (live tracking se), RTO pehchanne ke liye
@@ -228,6 +234,7 @@ export default function OrdersOverview({
   const [rtoOnly, setRtoOnly] = useState(false);
   // "Supplier ko order ho gaya" tab: supplier ko order de diya, order abhi poora (delivered/cancel) nahi hua.
   const [supplierDone, setSupplierDone] = useState(false);
+  const [rtoGot, setRtoGot] = useState(false);
   // Review tabs: delivered orders me review baaki / WhatsApp bheja / review mil gaya
   const [reviewTab, setReviewTab] = useState<ReviewState | null>(null);
   // Ek samay me sirf ek tab chalta hai: naya tab dabane par purana band ho jata hai, wahi dubara dabane par "Sab" par wapas.
@@ -235,6 +242,7 @@ export default function OrdersOverview({
     setStepFilter('all');
     setTodayOnly(false);
     setRtoOnly(false);
+    setRtoGot(false);
     setSupplierDone(false);
     setReviewTab(null);
     setLimit(PAGE);
@@ -252,8 +260,10 @@ export default function OrdersOverview({
     !!o.supplier_order && !['delivered', 'cancelled', 'failed'].includes(o.status);
   const supplierDoneCount = useMemo(() => orders.filter(isSupplierDone).length, [orders]); // eslint-disable-line react-hooks/exhaustive-deps
   const isRto = (o: OverviewOrder) =>
-    o.status !== 'delivered' && o.status !== 'cancelled' && o.status !== 'failed' && /\brto\b|^returned?\b/i.test(courierStatus[o.id] ?? '');
-  const rtoCount = useMemo(() => orders.filter(isRto).length, [orders, courierStatus]); // eslint-disable-line react-hooks/exhaustive-deps
+    o.status !== 'delivered' && o.status !== 'failed' && /\brto\b|^returned?\b/i.test(courierStatus[o.id] ?? '');
+  // RTO tab me sirf wo jo abhi haath me nahi mile
+  const rtoCount = useMemo(() => orders.filter((o) => isRto(o) && !rtoMap[o.id]).length, [orders, courierStatus, rtoMap]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rtoGotCount = orders.filter((o) => rtoMap[o.id]).length;
 
   const withStep = useMemo(() => orders.map((o) => ({ o, s: getStep(o) })), [orders]);
 
@@ -291,7 +301,8 @@ export default function OrdersOverview({
     return withStep
       .filter(({ o, s }) => {
         if (stepFilter !== 'all' && s.key !== stepFilter) return false;
-        if (rtoOnly && !isRto(o)) return false;
+        if (rtoOnly && (!isRto(o) || rtoMap[o.id])) return false;
+        if (rtoGot && !rtoMap[o.id]) return false;
         if (supplierDone && !isSupplierDone(o)) return false;
         if (reviewTab && !(o.status === 'delivered' && reviewStateOf(reviewMap[o.id]) === reviewTab)) return false;
         if (todayOnly && (!isToday(o.created_at) || o.status === 'cancelled' || o.status === 'failed')) return false;
@@ -306,7 +317,7 @@ export default function OrdersOverview({
         );
       })
       .sort((a, b) => Date.parse(b.o.created_at ?? '') - Date.parse(a.o.created_at ?? ''));
-  }, [withStep, stepFilter, paymentFilter, searchQuery, todayOnly, rtoOnly, supplierDone, reviewTab, reviewMap, courierStatus]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [withStep, stepFilter, paymentFilter, searchQuery, todayOnly, rtoOnly, supplierDone, reviewTab, reviewMap, courierStatus, rtoGot, rtoMap]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const chipBase = 'whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-medium transition';
   const chipOn = 'border-primary bg-primary text-primary-foreground';
@@ -492,14 +503,17 @@ export default function OrdersOverview({
           <button type="button" className={`${chipBase} ${todayOnly ? chipOn : chipOff}`} onClick={() => pickTab(() => setTodayOnly(true), todayOnly)}>
             Aaj ke orders ({sale.count})
           </button>
-          <button type="button" className={`${chipBase} ${stepFilter === 'all' && !todayOnly && !rtoOnly && !supplierDone && !reviewTab ? chipOn : chipOff}`} onClick={resetTabs}>
+          <button type="button" className={`${chipBase} ${stepFilter === 'all' && !todayOnly && !rtoOnly && !rtoGot && !supplierDone && !reviewTab ? chipOn : chipOff}`} onClick={resetTabs}>
             Sab orders
           </button>
           <button type="button" className={`${chipBase} ${stepFilter === 'transit' ? chipOn : chipOff}`} onClick={() => pickTab(() => setStepFilter('transit'), stepFilter === 'transit')}>
             Raaste me ({counts.transit})
           </button>
           <button type="button" className={`${chipBase} ${rtoOnly ? chipOn : chipOff}`} onClick={() => pickTab(() => setRtoOnly(true), rtoOnly)}>
-            RTO ({rtoCount})
+            RTO, mila nahi ({rtoCount})
+          </button>
+          <button type="button" className={`${chipBase} ${rtoGot ? chipOn : chipOff}`} onClick={() => pickTab(() => setRtoGot(true), rtoGot)}>
+            RTO mil gaya ({rtoGotCount})
           </button>
           <button type="button" className={`${chipBase} ${stepFilter === 'supplier' ? chipOn : chipOff}`} onClick={() => pickTab(() => setStepFilter('supplier'), stepFilter === 'supplier')}>
             Supplier order baaki ({counts.supplier})
@@ -533,6 +547,11 @@ export default function OrdersOverview({
             Prepaid
           </button>
         </div>
+        {rtoSetupNeeded && (
+          <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            &quot;Parcel mil gaya&quot; save karne ke liye Supabase me ek baar <b>supabase/order_rto_received.sql</b> chalana hai.
+          </p>
+        )}
         {reviewSetupNeeded && (
           <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
             Review track chalu karne ke liye Supabase me ek baar <b>supabase/order_review_tracking.sql</b> chalana hai. Tab tak review ke mark save nahi honge.
@@ -661,6 +680,7 @@ export default function OrdersOverview({
                     order={o as any}
                     onSaved={onReload}
                   />
+                  {(isRto(o) || rtoMap[o.id]) && <RtoControl orderId={o.id} courier={courierStatus[o.id]} receivedAt={rtoMap[o.id]} />}
                   {o.status === 'delivered' && (
                     <ReviewControl orderId={o.id} row={reviewMap[o.id]} whatsapp={renderReviewAction?.(o.id)} />
                   )}
